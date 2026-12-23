@@ -1,0 +1,2242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>總有些驚奇的棋獄 - 3D 九路圍棋</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&display=swap');
+  :root {
+    color-scheme: dark;
+    --bg: #0c0f14;
+    --gold: #f0b648;
+    --gold-dim: rgba(240, 182, 72, 0.45);
+    --text: #f3f6fa;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.5 "Noto Serif TC", "Microsoft JhengHei", serif;
+  }
+  body { display: flex; flex-direction: column; }
+
+  /* 頂部資訊與照片/音樂上傳列 */
+  header {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    justify-content: center; align-items: center;
+    padding: 6px 10px; z-index: 12;
+    background: linear-gradient(180deg, rgba(20, 26, 36, 0.96), rgba(11, 15, 22, 0.94));
+    border-bottom: 1px solid var(--gold-dim);
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.72);
+  }
+  h1 {
+    font-size: 16px; margin: 0 6px; color: var(--gold);
+    letter-spacing: 1.5px; text-shadow: 0 2px 6px #000;
+  }
+  button, select, .up-btn {
+    font: inherit; font-weight: 700; color: var(--text);
+    background: linear-gradient(180deg, #2b3446, #191f2b);
+    border: 1px solid rgba(150, 165, 190, 0.55); border-radius: 6px;
+    padding: 4px 10px; cursor: pointer;
+    transition: transform .1s, border-color .15s, box-shadow .15s, filter .15s;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  button:hover:not(:disabled), .up-btn:hover {
+    border-color: #ffe28a; filter: brightness(1.12);
+    box-shadow: 0 0 12px rgba(240, 182, 72, 0.4);
+    transform: translateY(-1px);
+  }
+  button:disabled { opacity: 0.36; cursor: not-allowed; transform: none; box-shadow: none; filter: none; }
+  .up-btn {
+    font-size: 11.5px; padding: 3px 8px;
+    background: linear-gradient(180deg, #3c2e16, #21180a);
+    border-color: var(--gold-dim);
+  }
+  .up-btn input { display: none; }
+
+  .meter {
+    display: inline-block; width: 60px; height: 9px;
+    border: 1px solid var(--gold); border-radius: 5px;
+    background: #080a0f; overflow: hidden; vertical-align: middle;
+  }
+  .meter i { display: block; height: 100%; width: 0; transition: width .25s ease; }
+  #e1 { background: linear-gradient(90deg, #f0a830, #ffe066); }
+  #e2 { background: linear-gradient(90deg, #ff5599, #ffaa44); }
+
+  main { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* 覆蓋層 */
+  .overlay {
+    position: absolute; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; text-align: center; padding: 20px; z-index: 20;
+    background: rgba(8, 11, 16, 0.88); backdrop-filter: blur(6px);
+  }
+  #start { display: flex; }
+  #start h2 {
+    font-size: clamp(26px, 4.5vw, 44px); margin: 0; color: var(--gold);
+    text-shadow: 0 4px 20px #000, 0 0 28px rgba(240, 182, 72, 0.45);
+    letter-spacing: 2px;
+  }
+  .vs-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .vs-card {
+    background: rgba(24, 30, 42, 0.92); border: 1px solid var(--gold-dim);
+    border-radius: 12px; padding: 10px 14px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    min-width: 102px;
+  }
+  .vs-card img {
+    width: 64px; height: 64px; border-radius: 50%; object-fit: cover;
+    border: 2px solid var(--gold); box-shadow: 0 0 14px #000;
+  }
+  #go {
+    font-size: 19px; padding: 12px 36px;
+    background: linear-gradient(180deg, #d98a1e, #8a4f0a);
+    border: 2px solid #ffe08a; border-radius: 10px;
+    box-shadow: 0 0 24px rgba(240, 182, 72, 0.55);
+  }
+
+  /* 漫遊 HUD */
+  #roamHud {
+    position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
+    display: none; flex-direction: column; align-items: center; gap: 8px;
+    z-index: 8; pointer-events: none; width: 92%;
+  }
+  #roamHint {
+    background: rgba(12, 16, 24, 0.85); border: 1px solid rgba(120, 140, 170, 0.5);
+    border-radius: 20px; padding: 6px 16px; font-size: 13px; color: #dbe4f0;
+    text-align: center; text-shadow: 0 1px 3px #000;
+  }
+  #roamAction {
+    pointer-events: auto; display: none;
+    font-size: 16px; padding: 9px 24px;
+    background: linear-gradient(180deg, #d98a1e, #8a4f0a);
+    border: 2px solid #ffe08a; border-radius: 8px;
+    box-shadow: 0 0 20px rgba(240, 182, 72, 0.6);
+  }
+
+  /* 狀態徽章 */
+  #statusBar {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    z-index: 9; pointer-events: none; width: 96%;
+  }
+  .badge {
+    display: none; padding: 5px 14px; border-radius: 20px; font-weight: 900;
+    font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,0.65);
+    animation: pulseGlow 1.1s infinite;
+  }
+  @keyframes pulseGlow { 50% { transform: scale(1.04); } }
+  #badgeShino { background: rgba(190, 38, 114, 0.92); border: 1px solid #ffaad5; color: #fff; }
+  #badgeEat { background: rgba(155, 28, 28, 0.92); border: 1px solid #ff8c70; color: #ffe8a0; }
+  #badgeTitan { background: rgba(28, 118, 88, 0.92); border: 1px solid #7ff0c8; color: #fff; }
+  #badgeStorm { background: rgba(42, 62, 102, 0.92); border: 1px solid #99ccff; color: #e6f3ff; }
+
+  /* 底部可收合彩色選單（停靠在畫布下方，不遮擋棋盤） */
+  #dockWrap {
+    position: relative; flex: none; z-index: 12;
+    display: none; flex-direction: column; align-items: center;
+    background: #0c0f14;
+  }
+  #toggleDock {
+    pointer-events: auto; border-radius: 10px 10px 0 0; border-bottom: none;
+    background: linear-gradient(180deg, #2b3346, #141a24);
+    padding: 3px 20px; font-size: 12px; color: var(--gold); border-color: var(--gold-dim);
+  }
+  #playNav {
+    pointer-events: auto; width: 100%;
+    display: flex; flex-wrap: wrap; gap: 5px;
+    justify-content: center; align-items: center;
+    padding: 7px 8px;
+    background: rgba(12, 16, 24, 0.96);
+    border-top: 1px solid var(--gold-dim);
+    box-shadow: 0 -4px 22px rgba(0,0,0,0.65);
+    transition: max-height .25s ease, padding .25s ease, opacity .2s ease;
+    max-height: 200px; overflow-y: auto;
+  }
+  #playNav button, #playNav select {
+    padding: 3px 8px; font-size: 12px;
+  }
+  #dockWrap.collapsed #playNav {
+    max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; border-top-width: 0; overflow: hidden;
+  }
+
+  /* 每個格子皆有鮮明專屬漸層色彩 */
+  .c-pass   { background: linear-gradient(180deg, #4b5563, #272f3b); border-color: #9ca3af; }
+  .c-undo   { background: linear-gradient(180deg, #0d9488, #064e4b); border-color: #5eead4; }
+  .c-threat { background: linear-gradient(180deg, #7c3aed, #3b1775); border-color: #c4b5fd; }
+  .c-boom   { background: linear-gradient(180deg, #ea580c, #7c2d12); border-color: #fdba74; }
+  .c-summon { background: linear-gradient(180deg, #2563eb, #1e3a8a); border-color: #93c5fd; }
+  .c-titan  { background: linear-gradient(180deg, #059669, #064e3b); border-color: #6ee7b7; }
+  .c-god    { background: linear-gradient(180deg, #d97706, #78350f); border-color: #fde68a; }
+  .c-chao   { background: linear-gradient(180deg, #dc2626, #7f1d1d); border-color: #fca5a5; box-shadow: 0 0 10px rgba(220, 38, 38, 0.45); }
+  .c-score  { background: linear-gradient(180deg, #0284c7, #0c4a6e); border-color: #7dd3fc; }
+  .c-top    { background: linear-gradient(180deg, #4f46e5, #2e1065); border-color: #a5b4fc; }
+  .c-resign { background: linear-gradient(180deg, #be123c, #4c0519); border-color: #fda4af; }
+  .c-reset  { background: linear-gradient(180deg, #65a30d, #365314); border-color: #bef264; }
+  .c-mode   { background: linear-gradient(180deg, #334155, #0f172a); border-color: #94a3b8; }
+  .nav-sep  { width: 2px; height: 22px; background: rgba(240, 182, 72, 0.4); margin: 0 3px; border-radius: 2px; }
+
+  #fx { position: absolute; inset: 0; pointer-events: none; transition: background .18s; z-index: 6; }
+  #boom {
+    position: absolute; inset: 0; display: none; place-content: center;
+    text-align: center; font: 900 clamp(34px, 6.4vw, 66px)/1.2 "Noto Serif TC", sans-serif;
+    color: #ffe055; -webkit-text-stroke: 2.5px #8a1008;
+    text-shadow: 0 8px 26px #000, 0 0 36px #ff5500;
+    pointer-events: none; transform: rotate(-3deg); z-index: 15; padding: 12px;
+  }
+  #msg {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 44px;
+    max-width: 92%; display: none; padding: 6px 16px; border-radius: 10px;
+    text-align: center; pointer-events: none; z-index: 13;
+    font-size: 16px; font-weight: 700; color: #fff;
+    background: rgba(0, 0, 0, 0.82); border: 1px solid var(--gold-dim);
+  }
+  #commentPop {
+    position: absolute; left: 50%; top: 20%; transform: translateX(-50%);
+    font: 900 clamp(24px, 4vw, 42px) "Noto Serif TC", sans-serif;
+    padding: 6px 22px; border-radius: 12px; pointer-events: none;
+    display: none; z-index: 14; text-shadow: 0 3px 10px #000;
+  }
+  #boom { text-shadow: 0 0 4px #000, 2px 2px 0 #000, -2px -2px 0 #000 !important; color: #fff !important; }
+  #boom > * { background: rgba(0,0,0,.85) !important; color: #fff !important; -webkit-text-fill-color: #fff; border: 3px solid #ffd24c; border-radius: 14px; padding: 14px 22px; line-height: 1.5; }
+  #boom, #boom *, #commentPop, #end h2, #end p, #sub { -webkit-text-stroke: 0 !important; text-shadow: none !important; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif !important; letter-spacing: 1px; }
+  #boom { transform: none !important; }
+  #boom > div { font-size: clamp(28px, 4.5vw, 48px); }
+  #boom small { display: block; font-size: clamp(20px, 2.5vw, 28px) !important; font-weight: 700; color: #fff !important; }
+  #commentPop { background: #000; border: 2px solid #fff; }
+  #end h2, #end p { color: #fff !important; background: #000; padding: 6px 14px; border-radius: 8px; }
+  #sub { position: fixed; left: 4%; right: 4%; bottom: 17%; z-index: 60; display: none; text-align: center; pointer-events: none; font-size: clamp(22px, 3.2vw, 34px); font-weight: 700; color: #fff; }
+  #sub span { background: #000; border: 2px solid #ffd24c; border-radius: 10px; padding: 6px 16px; line-height: 1.8; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  #boom { place-content: start center !important; padding-top: 7% !important; }
+  #boom > div, #commentPop { background: repeating-conic-gradient(#ffe14d 0 8deg, #ffc400 8deg 16deg) !important; color: #111 !important; -webkit-text-fill-color: #111; border: 5px solid #111 !important; border-radius: 22px; box-shadow: 8px 8px 0 #111; animation: pow .35s cubic-bezier(.2,2,.4,1) both; }
+  #boom small { color: #111 !important; -webkit-text-fill-color: #111; background: #fff; border-radius: 10px; padding: 2px 10px; margin-top: 6px; }
+  @keyframes pow { from { scale: .2; rotate: -14deg; } to { scale: 1; rotate: -3deg; } }
+  .bub { position: fixed; z-index: 55; pointer-events: none; transform: translate(-50%, -100%); width: max-content; max-width: min(300px, 70vw); background: #fff; color: #111; border: 4px solid #111; border-radius: 24px; padding: 9px 15px; font: 900 clamp(17px, 2.4vw, 25px)/1.45 "Microsoft JhengHei", sans-serif; text-align: center; box-shadow: 5px 5px 0 #0008; }
+  .bub::after { content: ""; position: absolute; left: calc(50% - 10px); bottom: -17px; border: 10px solid transparent; border-top: 15px solid #111; border-bottom: 0; }
+  .vs-card { cursor: pointer; } .vs-card small { display: block; }
+  #commentPop { left: auto !important; right: 12px; top: 34% !important; transform: none !important; font-size: clamp(18px, 2.2vw, 30px) !important; padding: 6px 14px !important; }
+  @media (max-aspect-ratio: 1/1) { #commentPop { top: 8px !important; right: 8px; } }
+  #boom.top { padding-top: 8px !important; }
+  #boom.top > div { font-size: clamp(18px, 2.4vw, 28px) !important; padding: 5px 16px !important; }
+  #msg { top: 84px !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>總有些驚奇的棋獄</h1>
+  <span id="info" style="color:#ffd87a;font-weight:700">監獄漫遊中</span>
+  <span>龍的傳人憤怒值 <b class="meter"><i id="e1"></i></b></span>
+  <span>Toyz憤怒值 <b class="meter"><i id="e2"></i></b></span>
+  <label class="up-btn">📷 統神照<input type="file" id="upTong" accept="image/*"></label>
+  <label class="up-btn">📷 Toyz照<input type="file" id="upToyz" accept="image/*"></label>
+  <label class="up-btn">📷 篠崎泫照<input type="file" id="upShino" accept="image/*"></label>
+  <label class="up-btn">📷 明軒照<input type="file" id="upMing" accept="image/*"></label>
+  <label class="up-btn">📷 館長照<input type="file" id="upGuan" accept="image/*"></label>
+  <label class="up-btn">📷 巨人照<input type="file" id="upTitan" accept="image/*"></label>
+  <label class="up-btn">📷 超哥照<input type="file" id="upChao" accept="image/*"></label>
+  <label class="up-btn">📷 柯P照<input type="file" id="upKp" accept="image/*"></label>
+  <label class="up-btn">🖼️ 地面照<input type="file" id="upGround" accept="image/*"></label>
+  <label class="up-btn">🎵 上傳音樂<input type="file" id="upAudio" accept="audio/*"></label>
+  <button id="btnRoamMode">返回監獄</button>
+  <button id="btnRule">規則</button>
+  <button id="btnBgm">音樂：開</button>
+  <button id="btnSfx">音效：開</button>
+</header>
+
+<main id="main">
+  <div id="fx"></div>
+  <div id="statusBar">
+    <div id="badgeShino" class="badge">💖 篠崎泫探監代打中！Toyz 棋藝強化</div>
+    <div id="badgeEat" class="badge">🥩 狗都不吃！統神被吃掉，技能鎖定中</div>
+    <div id="badgeTitan" class="badge">⚔️ Toyz 化身鍾培生砍巨人中！你可偷下 2 步</div>
+    <div id="badgeStorm" class="badge">⛈️ 連續醋飯難吃！雷雨交加</div>
+  </div>
+  <div id="msg"></div>
+  <div id="commentPop"></div>
+  <div id="boom"></div>
+
+  <div id="roamHud">
+    <button id="roamAction"></button>
+    <div id="roamHint">WASD / 方向鍵移動・滑鼠拖曳環視・走到右側 3 號牢房前按 E 開關鐵門並進入坐下</div>
+  </div>
+
+  <!-- 開始畫面 -->
+  <div class="overlay" id="start">
+    <h2>總有些驚奇的棋獄</h2>
+    <div class="vs-row" style="flex-wrap:wrap">
+      <label class="vs-card"><img id="startTong" alt="獄警長 統神"><b>獄警長 統神</b><small>點我換照片</small><input type="file" id="up2Tong" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startToyz" alt="受刑人 Toyz"><b>受刑人 Toyz</b><small>點我換照片</small><input type="file" id="up2Toyz" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startShino" alt="篠崎泫"><b>篠崎泫</b><small>點我換照片</small><input type="file" id="up2Shino" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startChao" alt="8+9 超哥"><b>8+9 超哥</b><small>點我換照片</small><input type="file" id="up2Chao" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startMing" alt="鍾明軒"><b>鍾明軒</b><small>點我換照片</small><input type="file" id="up2Ming" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startTitan" alt="巨人"><b>無垢巨人</b><small>點我換照片</small><input type="file" id="up2Titan" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startGuan" alt="館長"><b>館長</b><small>點我換照片</small><input type="file" id="up2Guan" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startKp" alt="柯文哲"><b>柯文哲</b><small>點我換照片</small><input type="file" id="up2Kp" accept="image/*" hidden></label>
+      <label class="vs-card"><img id="startGround" alt="地面圖片"><b>地面圖片</b><small>點我換照片</small><input type="file" id="up2Ground" accept="image/*" hidden></label>
+    </div>
+    <p style="margin:0;color:#cbd5e1;font-size:13.5px">第一人稱「龍的傳人」獄警視角・陰森監獄漫遊 → 空中決鬥擂台</p>
+    <button id="go">進入監獄</button>
+  </div>
+
+  <div class="overlay" id="end"></div>
+
+  <div class="overlay" id="help">
+    <h2>遊戲說明與規則</h2>
+    <p style="max-width:580px;line-height:1.85">
+      <b>監獄漫遊：</b>使用 WASD / 方向鍵行走，滑鼠拖曳環視四周。走到右側「3 號牢房」前按 <b>E</b> 開門，進去靠近棋桌再按 <b>E</b> 升空前往空中決鬥擂台。<br>
+      <b>圍棋規則：</b>9×9 九路圍棋（黑先白後、提子、禁自殺、打劫、數子法結算含白貼 5.5 目）。<br>
+      <b>技能排列（由弱到強）：</b>給妳拉乞丐（虛著）→ 退一步贏下拳賽（悔棋）→ 有期徒刑（讓 Toyz 下一輪虛著）→ 打碎你的冠軍戒指（轟爆敵子）→ 神之一手（統神伸手代下）→ 無垢巨人突襲（俯視砍巨人並偷下 2 步）→ 神罰（爆揍＋Toyz 的棋變成你的，你的變成他的）→ 戰組 → 超派鐵拳（8+9 超哥衝進來直接贏下這局）。
+    </p>
+    <button onclick="this.parentNode.style.display='none'">回到遊戲</button>
+  </div>
+</main>
+
+<!-- 底部可收合彩色選單（獨立停靠於畫布下方，不遮擋棋盤） -->
+<div id="dockWrap">
+  <button id="toggleDock">▼ 收起選單</button>
+  <nav id="playNav">
+    <button id="btnPass" class="c-pass">給妳拉乞丐</button>
+    <button id="btnUndo" class="c-undo">退一步贏下拳賽</button>
+    <button id="btnThreat" class="c-threat">有期徒刑</button>
+    <button id="btnBoomStone" class="c-boom">打碎你的冠軍戒指</button>
+    <button id="btnSummon" class="c-summon">神之一手</button>
+    <button id="btnTitan" class="c-titan">無垢巨人突襲</button>
+    <button id="btnGaze" class="c-chao">8+9凝視</button>
+    <button id="btnMing" class="c-god">國際美人鍾明軒</button>
+    <button id="btnDom" class="c-summon">篠崎泫探監</button>
+    <button id="btnGod" class="c-god">神罰(換位思考)</button>
+    <button id="btnWar" class="c-boom">戰組</button>
+    <button id="btnLai" class="c-titan">賴祥德我是不會屈服的</button>
+    <button id="btnChao" class="c-chao">超派鐵拳</button>
+    <span class="nav-sep"></span>
+    <select id="mode" class="c-mode" aria-label="難度">
+      <option value="12">難度：入門</option>
+      <option value="4" selected>難度：認真</option>
+      <option value="0">難度：覺醒（最強）</option>
+      <option value="-1">雙人對弈</option>
+    </select>
+    <button id="btnScore" class="c-score">形勢判斷</button>
+    <button id="btnTop" class="c-top">正俯視</button>
+    <button id="btnResign" class="c-resign">認輸</button>
+    <button id="btnRestart" class="c-reset">重開</button>
+  </nav>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const N = 9, L = 'ABCDEFGHI', R = Math.random;
+const name = i => L[i % N] + (N - (i / N | 0));
+const near = i => {
+  const x = i % N, y = i / N | 0, a = [];
+  if (x) a.push(i - 1); if (x < 8) a.push(i + 1);
+  if (y) a.push(i - 9); if (y < 8) a.push(i + 9);
+  return a;
+};
+
+/* ================= 圍棋規則核心 ================= */
+function group(b, i) {
+  const s = [i], seen = new Set(s), l = new Set();
+  for (let k = 0; k < s.length; k++) {
+    for (const n of near(s[k])) {
+      if (!b[n]) l.add(n);
+      else if (b[n] === b[i] && !seen.has(n)) { seen.add(n); s.push(n); }
+    }
+  }
+  return { s, l };
+}
+function playMove(b, i, c, ko) {
+  if (b[i] || i === ko) return null;
+  const nb = b.slice(), cap = [];
+  nb[i] = c;
+  for (const n of near(i)) {
+    if (nb[n] === 3 - c) {
+      const g = group(nb, n);
+      if (!g.l.size) for (const p of g.s) { nb[p] = 0; cap.push(p); }
+    }
+  }
+  const g = group(nb, i);
+  if (!g.l.size) return null;
+  return { b: nb, cap, libs: g.l.size, ko: cap.length === 1 && g.s.length === 1 && g.l.size === 1 ? cap[0] : -1 };
+}
+function area(b) {
+  const sc = [0, 0, 0], own = Array(81).fill(0), size = Array(81).fill(0), seen = new Set();
+  for (let i = 0; i < 81; i++) {
+    if (b[i]) { sc[b[i]]++; continue; }
+    if (seen.has(i)) continue;
+    const q = [i], col = new Set(); seen.add(i);
+    for (let k = 0; k < q.length; k++) {
+      for (const n of near(q[k])) {
+        if (b[n]) col.add(b[n]);
+        else if (!seen.has(n)) { seen.add(n); q.push(n); }
+      }
+    }
+    const o = col.size === 1 ? [...col][0] : 0;
+    sc[o] += q.length;
+    for (const p of q) { own[p] = o; size[p] = q.length; }
+  }
+  return { b: sc[1], w: sc[2] + 5.5, own, size };
+}
+function rank(c, noise) {
+  const b = S.b, t = area(b), out = [];
+  for (let i = 0; i < 81; i++) {
+    const r = playMove(b, i, c, S.ko);
+    if (!r) continue;
+    const nb = near(i), x = i % 9, y = i / 9 | 0;
+    if (nb.every(n => b[n] === c) && !r.cap.length && nb.every(n => group(b, n).l.size > 1)) continue;
+    let v = r.cap.length * 12, urgent = r.cap.length;
+    const done = new Set(); let friends = 0;
+    for (const n of nb) {
+      if (!b[n] || done.has(n)) continue;
+      const g = group(b, n); g.s.forEach(p => done.add(p));
+      if (b[n] === c) {
+        friends++;
+        if (g.l.size === 1 && r.libs > 1) { v += 9 + g.s.length * 4; urgent = 1; }
+      } else {
+        v += 2;
+        if (r.b[n]) {
+          const l = group(r.b, n).l.size;
+          if (l === 1 && r.libs > 1) { v += 5 + g.s.length * 2; urgent = 1; }
+          else if (l === 2) v += 2;
+        }
+      }
+    }
+    if (r.libs === 1 && !r.cap.length) v -= 14;
+    else v += Math.min(r.libs, 4);
+    if (friends > 1) v += 3;
+    const e = Math.min(x, y, 8 - x, 8 - y);
+    v += [-3, 1, 4, 2, 2][e];
+    if (t.own[i] && t.size[i] < 20 && !urgent) v -= 12;
+    out.push({ i, v: v + R() * noise });
+  }
+  return out.sort((a, b) => b.v - a.v);
+}
+
+/* ================= 音訊系統：《龍的傳人》合成 BGM ＋ MP3 上傳 ================= */
+let ac, music = true, sound = true, step = 0, customSrc = null, customGain = null;
+function tone(f, d = .18, type = 'sine', v = .14, to = f, delay = 0) {
+  if (!ac) return;
+  const t = ac.currentTime + delay;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + d);
+  g.gain.setValueAtTime(.001, t);
+  g.gain.exponentialRampToValueAtTime(v, t + .02);
+  g.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(g).connect(ac.destination);
+  o.start(t); o.stop(t + d);
+}
+const se = (...a) => sound && tone(...a);
+const dragonMelody = [
+  293.7, 293.7, 329.6, 293.7, 261.6, 220.0, 220.0, 0,
+  261.6, 261.6, 293.7, 261.6, 220.0, 196.0, 196.0, 0,
+  220.0, 261.6, 293.7, 329.6, 392.0, 329.6, 293.7, 261.6,
+  293.7, 220.0, 261.6, 220.0, 196.0, 0, 0, 0
+];
+function audio() {
+  if (ac) { ac.resume(); return; }
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  setInterval(() => {
+    if (!music || customSrc) return;
+    const f = dragonMelody[step % dragonMelody.length];
+    if (f > 0) {
+      tone(f, .34, 'triangle', .07);
+      tone(f * 2, .12, 'sine', .022);
+      if (step % 4 === 0) tone(f * 0.5, .45, 'sine', .055);
+    }
+    if (step % 4 === 0) tone(95, .18, 'sine', .08, 38);
+    step++;
+  }, 330);
+}
+function playThunder() {
+  if (!ac || !sound) return;
+  const len = ac.sampleRate * 1.1;
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (R() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.35));
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const flt = ac.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 380;
+  const g = ac.createGain(); g.gain.value = 0.4;
+  src.connect(flt).connect(g).connect(ac.destination); src.start();
+}
+function playSiren() {
+  for (let i = 0; i < 6; i++) {
+    se(640, .24, 'sawtooth', .11, 930, i * .48);
+    se(930, .24, 'sawtooth', .11, 640, i * .48 + .24);
+  }
+}
+$('upAudio').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  audio(); say('音樂讀取中…');
+  try {
+    const data = await f.arrayBuffer();
+    const buf = await new Promise((ok, no) => ac.decodeAudioData(data, ok, no));
+    if (customSrc) customSrc.stop();
+    customGain = ac.createGain(); customGain.gain.value = music ? 0.6 : 0; customGain.connect(ac.destination);
+    customSrc = ac.createBufferSource(); customSrc.buffer = buf; customSrc.loop = true;
+    customSrc.connect(customGain); customSrc.start(); ac.resume();
+    say(`正在播放：${f.name}`);
+  } catch (err) { say('這個音檔讀不出來，繼續播放原本的音樂'); }
+});
+
+/* ================= 圓形柔和羽化照片系統 ＋ 地面圖片 ================= */
+function makeFeathered(drawFn, size = 256) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, size);
+  ctx.globalCompositeOperation = 'destination-in';
+  const g = ctx.createRadialGradient(size / 2, size / 2, size * .34, size / 2, size / 2, size * .5);
+  g.addColorStop(0, 'rgba(0,0,0,1)');
+  g.addColorStop(0.76, 'rgba(0,0,0,0.92)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'source-over';
+  return c;
+}
+function fallbackFace(bg, skin, label, labelColor) {
+  return makeFeathered((ctx, s) => {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.ellipse(s / 2, s * .52, s * .32, s * .35, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#181418';
+    ctx.beginPath(); ctx.ellipse(s / 2, s * .25, s * .3, s * .15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(s * .38, s * .48, 10, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(s * .62, s * .48, 10, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = labelColor; ctx.font = 'bold 28px serif'; ctx.textAlign = 'center';
+    ctx.fillText(label, s / 2, s * .88);
+  });
+}
+function imageToFeathered(img, yBias = .22) {
+  return makeFeathered((ctx, s) => {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const min = Math.min(iw, ih) * .78;
+    const sx = (iw - min) / 2;
+    const sy = Math.max(0, Math.min(ih - min, ih * yBias - min * .12));
+    ctx.drawImage(img, sx, sy, min, min, 0, 0, s, s);
+  });
+}
+const faceMats = {
+  tong: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }),
+  toyz: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }),
+  shino: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }),
+  chao: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }),
+  ming: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }),
+  guan: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }),
+  kp: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }),
+  titan: new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })
+};
+function applyFace(who, canvas) {
+  const tex = new THREE.CanvasTexture(canvas); tex.needsUpdate = true;
+  faceMats[who].map = tex; faceMats[who].needsUpdate = true;
+  const url = canvas.toDataURL('image/png');
+  const mapId = { tong: 'startTong', toyz: 'startToyz', shino: 'startShino', chao: 'startChao', ming: 'startMing', guan: 'startGuan', kp: 'startKp', titan: 'startTitan' }[who];
+  if ($(mapId)) $(mapId).src = url;
+}
+applyFace('tong', fallbackFace('#361816', '#e5b08a', '統神', '#ffd87a'));
+applyFace('toyz', fallbackFace('#182430', '#ecc2a0', 'TOYZ', '#f0a830'));
+applyFace('shino', fallbackFace('#4a1c36', '#f7d6c4', '篠崎泫', '#ff99cc'));
+applyFace('ming', fallbackFace('#4a1c46', '#f7d6c4', '明軒', '#ff66dd'));
+{ const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const oval = (x, y, rx, ry, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+  oval(128, 128, 126, 126, '#e3a184'); for (const x of [80, 176]) { oval(x, 90, 30, 22, '#fff'); oval(x, 92, 7, 7, '#000'); }
+  oval(128, 180, 100, 44, '#5a0d0d'); g.fillStyle = '#fff'; for (let x = 40; x < 210; x += 22) { g.fillRect(x, 152, 18, 24); g.fillRect(x, 188, 18, 22); }
+  applyFace('titan', c); }
+applyFace('guan', fallbackFace('#2a1a10', '#d9a47e', '館長', '#ffd040'));
+applyFace('chao', fallbackFace('#2a1515', '#d9a47e', '超哥', '#ff6655'));
+applyFace('kp', fallbackFace('#1a3848', '#edd0b4', '柯P', '#66ddff'));
+// 預設地面預覽圖
+{
+  const gc = document.createElement('canvas'); gc.width = gc.height = 128;
+  const gctx = gc.getContext('2d');
+  gctx.fillStyle = '#2b4a33'; gctx.fillRect(0, 0, 128, 128);
+  gctx.strokeStyle = '#5a8f63'; gctx.lineWidth = 4;
+  for (let i = 0; i <= 128; i += 32) {
+    gctx.beginPath(); gctx.moveTo(i, 0); gctx.lineTo(i, 128); gctx.stroke();
+    gctx.beginPath(); gctx.moveTo(0, i); gctx.lineTo(128, i); gctx.stroke();
+  }
+  gctx.fillStyle = '#f0b648'; gctx.font = 'bold 24px sans-serif'; gctx.textAlign = 'center';
+  gctx.fillText('地面', 64, 72);
+  $('startGround').src = gc.toDataURL('image/png');
+}
+
+function bindUpload(id, who, yBias) {
+  $(id).addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const fr = new FileReader();
+    fr.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        if (who === 'ground') { applyGroundImage(img, ev.target.result); }
+        else { applyFace(who, imageToFeathered(img, yBias)); say(`已更新 ${who} 頭像！`); }
+      };
+      img.src = ev.target.result;
+    };
+    fr.readAsDataURL(f);
+  });
+}
+bindUpload('upTong', 'tong', .24);
+bindUpload('upToyz', 'toyz', .18);
+bindUpload('upShino', 'shino', .2);
+bindUpload('upChao', 'chao', .22);
+bindUpload('upMing', 'ming', .2);
+['Tong','Toyz','Shino','Chao','Ming','Guan','Kp','Titan','Ground'].forEach(k => bindUpload('up2' + k, k.toLowerCase(), .2));
+bindUpload('upGuan', 'guan', .2);
+bindUpload('upKp', 'kp', .2);
+bindUpload('upTitan', 'titan', .2);
+bindUpload('upGround', 'ground', .5);
+
+let pasteWho = 'guan';
+document.addEventListener('pointerdown', e => { const i = e.target.closest('label')?.querySelector('input[type=file]'); if (i) pasteWho = i.id.replace(/^up2?/, '').toLowerCase(); });
+document.addEventListener('paste', e => {
+  const file = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (!file) return;
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    if (pasteWho === 'ground') applyGroundImage(img, url);
+    else { applyFace(pasteWho, imageToFeathered(img, .2)); say(`已貼上 ${pasteWho} 照片！`); }
+  };
+  img.src = url;
+});
+
+/* ================= 3D 雙場景：陰森監獄 × 絕美空中決鬥擂台 ================= */
+const main = $('main');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#10151e');
+scene.fog = new THREE.FogExp2('#10151e', 0.025);
+
+const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 280);
+const gl = new THREE.WebGLRenderer({ antialias: true });
+gl.shadowMap.enabled = true;
+gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+main.prepend(gl.domElement);
+
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .75, ...o });
+const Box = (a, b, c) => new THREE.BoxGeometry(a, b, c);
+function mesh(g, m, x = 0, y = 0, z = 0, p = scene) {
+  const o = new THREE.Mesh(g, m);
+  o.position.set(x, y, z);
+  o.castShadow = o.receiveShadow = true;
+  p.add(o);
+  return o;
+}
+
+const hemi = new THREE.HemisphereLight('#8fa6c4', '#161b22', 0.65); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffdca8', 0.8); sun.position.set(16, 30, 14); scene.add(sun);
+
+// --- 1. 陰森破舊監獄 ---
+const prisonGroup = new THREE.Group(); scene.add(prisonGroup);
+const wallMat = mat('#2f3642', { roughness: .95 });
+const rustBar = mat('#3d2b22', { metalness: .7, roughness: .5 });
+const prisonFloor = mesh(Box(34, 0.4, 46), mat('#242933'), 0, -0.2, 0, prisonGroup);
+mesh(Box(34, 0.4, 46), mat('#1a1f28'), 0, 7.2, 0, prisonGroup);
+mesh(Box(1, 7.4, 46), wallMat, -16.5, 3.5, 0, prisonGroup);
+mesh(Box(1, 7.4, 46), wallMat, 16.5, 3.5, 0, prisonGroup);
+mesh(Box(34, 7.4, 1), wallMat, 0, 3.5, -22.5, prisonGroup);
+mesh(Box(34, 7.4, 1), wallMat, 0, 3.5, 22.5, prisonGroup);
+
+const flickLights = [];
+for (let z = -14; z <= 14; z += 7) {
+  const tube = mesh(Box(2.0, 0.12, 0.3), new THREE.MeshBasicMaterial({ color: '#cbe6ff' }), 0, 6.65, z, prisonGroup);
+  const pl = new THREE.PointLight('#a6d2ff', 0.75, 16); pl.position.set(0, 6.1, z); prisonGroup.add(pl);
+  flickLights.push({ tube, pl, ph: R() * 10 });
+  mesh(Box(1.8, 0.02, 1.4), mat('#121a24', { roughness: .2 }), -4.5 + R() * 2, 0.01, z, prisonGroup);
+}
+const inmates = [];
+function addInmate(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z);
+  mesh(Box(0.7, 1.1, 0.45), mat('#c85a18'), 0, 1.25, 0, g);
+  mesh(Box(0.3, 0.75, 0.3), mat('#c85a18'), -0.18, 0.4, 0, g);
+  mesh(Box(0.3, 0.75, 0.3), mat('#c85a18'), 0.18, 0.4, 0, g);
+  mesh(new THREE.SphereGeometry(0.28, 10, 10), mat('#d9a882'), 0, 2.05, 0, g);
+  g.userData = { bx: x, ph: R() * 6.28 };
+  prisonGroup.add(g); inmates.push(g);
+}
+for (const cz of [-12, -2, 8]) {
+  mesh(Box(9, 7.2, 0.4), wallMat, -11.5, 3.5, cz - 4.5, prisonGroup);
+  mesh(Box(9, 7.2, 0.4), wallMat, -11.5, 3.5, cz + 4.5, prisonGroup);
+  for (let z = cz - 4; z <= cz + 4; z += 0.9) mesh(new THREE.CylinderGeometry(0.06, 0.06, 7.2, 6), rustBar, -7.0, 3.5, z, prisonGroup);
+  addInmate(-10.8, cz);
+}
+const cellCenter = new THREE.Vector3(11.0, 0, -4.0);
+mesh(Box(10.5, 7.2, 0.45), wallMat, 11.2, 3.5, cellCenter.z - 5.2, prisonGroup);
+mesh(Box(10.5, 7.2, 0.45), wallMat, 11.2, 3.5, cellCenter.z + 5.2, prisonGroup);
+for (let z = cellCenter.z - 4.8; z <= cellCenter.z + 4.8; z += 0.85) {
+  if (z > cellCenter.z - 1.5 && z < cellCenter.z + 1.5) continue;
+  mesh(new THREE.CylinderGeometry(0.07, 0.07, 7.2, 6), rustBar, 6.0, 3.5, z, prisonGroup);
+}
+const toyzDoor = new THREE.Group(); toyzDoor.position.set(6.0, 0, cellCenter.z); prisonGroup.add(toyzDoor);
+for (let dz = -1.2; dz <= 1.2; dz += 0.48) mesh(new THREE.CylinderGeometry(0.07, 0.07, 6.1, 6), mat('#d99b38', { metalness: .7 }), 0, 3.05, dz, toyzDoor);
+let doorOpen = false, doorProg = 0;
+
+// --- 2. 絕美空中決鬥擂台 ---
+const skyWorld = new THREE.Group(); skyWorld.visible = false; scene.add(skyWorld);
+const skyGround = mesh(Box(200, 1, 200), mat('#3a8744', { roughness: .9 }), 0, -28, 0, skyWorld);
+mesh(Box(18, 1.2, 200), mat('#2d8fd4', { roughness: .18 }), -16, -27.8, 0, skyWorld);
+mesh(Box(9, 26, 2), new THREE.MeshBasicMaterial({ color: '#cceeff', transparent: true, opacity: 0.72 }), -16, -15, -62, skyWorld);
+for (let k = 0; k < 46; k++) {
+  const tx = (R() - .5) * 100, tz = (R() - .5) * 100;
+  if (Math.abs(tx + 16) < 12) continue;
+  mesh(new THREE.CylinderGeometry(0.5, 0.7, 3.5, 6), mat('#5c3c24'), tx, -26, tz, skyWorld);
+  mesh(new THREE.ConeGeometry(2.6, 6.2, 6), mat(k % 2 ? '#2b6e35' : '#3a8540'), tx, -22, tz, skyWorld);
+}
+for (let k = 0; k < 18; k++) {
+  const a = k / 18 * Math.PI * 2;
+  mesh(new THREE.ConeGeometry(16 + R() * 10, 28 + R() * 18, 6), mat('#2d613e'), Math.cos(a) * 82, -16, Math.sin(a) * 82, skyWorld);
+}
+const sunOrb = mesh(new THREE.SphereGeometry(7, 24, 24), new THREE.MeshBasicMaterial({ color: '#fff2aa' }), 28, 36, -85, skyWorld);
+const clouds = [];
+const cloudMat = mat('#ffffff', { roughness: .95 });
+for (let k = 0; k < 14; k++) {
+  const cg = new THREE.Group();
+  for (let j = 0; j < 4; j++) {
+    const p = mesh(new THREE.SphereGeometry(3.2 + R() * 2.2, 10, 10), cloudMat, (j - 1.5) * 3.1, R() * 1.4, (R() - .5) * 2.2, cg);
+    p.scale.y = 0.55;
+  }
+  cg.position.set(-55 + R() * 110, -10 + R() * 9, -50 + R() * 60);
+  cg.userData.sp = 1.6 + R() * 1.8;
+  skyWorld.add(cg); clouds.push(cg);
+}
+const birds = [];
+for (let k = 0; k < 14; k++) {
+  const b = new THREE.Group();
+  mesh(Box(1.4, 0.08, 0.35), mat('#f4f4f4'), -0.7, 0, 0, b).rotation.z = 0.2;
+  mesh(Box(1.4, 0.08, 0.35), mat('#f4f4f4'), 0.7, 0, 0, b).rotation.z = -0.2;
+  b.position.set(-40 + R() * 80, 10 + R() * 14, -20 - R() * 40);
+  b.userData = { sp: 7 + R() * 5, ph: R() * 6.28 };
+  skyWorld.add(b); birds.push(b);
+}
+const rainCount = 700, rainGeo = new THREE.BufferGeometry(), rainPos = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) {
+  rainPos[i * 3] = (R() - .5) * 38;
+  rainPos[i * 3 + 1] = R() * 32;
+  rainPos[i * 3 + 2] = (R() - .5) * 38;
+}
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainLines = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: '#b8dcff', size: 0.22, transparent: true, opacity: 0.75 }));
+rainLines.visible = false;
+
+// --- 升空決鬥擂台 ---
+const arena = new THREE.Group(); arena.position.set(11.2, 0, cellCenter.z); scene.add(arena);
+arena.add(rainLines);
+const arenaBase = mesh(new THREE.CylinderGeometry(7.2, 8.2, 0.9, 14), mat('#4b5362', { roughness: .55 }), 0, -0.45, 0, arena);
+mesh(new THREE.TorusGeometry(7.35, 0.16, 8, 28), mat('#f0b648', { metalness: .85 }), 0, 0.02, 0, arena).rotation.x = Math.PI / 2;
+
+// 裂縫覆蓋層（超派鐵拳震碎擂台與地面圖片時顯示）
+const crackCanvas = document.createElement('canvas');
+crackCanvas.width = crackCanvas.height = 512;
+const cCtx = crackCanvas.getContext('2d');
+cCtx.clearRect(0, 0, 512, 512);
+cCtx.strokeStyle = '#09090c';
+cCtx.lineWidth = 7;
+cCtx.lineCap = 'round';
+for (let k = 0; k < 10; k++) {
+  const a = (k / 10) * Math.PI * 2 + (k % 2 ? 0.15 : -0.1);
+  cCtx.beginPath();
+  cCtx.moveTo(256, 256);
+  let cx = 256, cy = 256;
+  for (let s = 1; s <= 5; s++) {
+    const r = s * 48;
+    cx = 256 + Math.cos(a + Math.sin(k * 3 + s) * 0.25) * r;
+    cy = 256 + Math.sin(a + Math.cos(k * 2 + s) * 0.25) * r;
+    cCtx.lineTo(cx, cy);
+  }
+  cCtx.stroke();
+}
+const crackTex = new THREE.CanvasTexture(crackCanvas);
+const crackOverlay = mesh(
+  new THREE.CircleGeometry(7.3, 24),
+  new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, opacity: 0.95, depthWrite: false }),
+  0, 0.05, 0, arena
+);
+crackOverlay.rotation.x = -Math.PI / 2;
+crackOverlay.visible = false;
+
+let lastGroundImg = null;
+// 地面圖片套用函式
+function applyGroundImage(img, dataUrl) {
+  lastGroundImg = img;
+  const tex = new THREE.Texture(img);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 1);
+  tex.needsUpdate = true;
+  prisonFloor.material = new THREE.MeshStandardMaterial({ map: tex, roughness: .75 });
+  skyGround.material = new THREE.MeshStandardMaterial({ map: tex, roughness: .85 });
+  arenaBase.material = new THREE.MeshStandardMaterial({ map: tex, roughness: .6 });
+  if (dataUrl && $('startGround')) $('startGround').src = dataUrl;
+  say('已更新地面圖片！');
+}
+
+const table = new THREE.Group(); table.position.set(0, 1.35, 0); table.scale.setScalar(0.38); arena.add(table);
+mesh(Box(10.2, 0.85, 10.2), mat('#b97f3c', { roughness: .42 }), 0, -0.425, 0, table);
+mesh(Box(10.5, 0.18, 10.5), mat('#6b4118'), 0, -0.82, 0, table);
+for (const [lx, lz] of [[-4,-4],[4,-4],[-4,4],[4,4]]) mesh(Box(0.7, 3.2, 0.7), mat('#3a2518'), lx, -2.2, lz, table);
+for (let k = 0; k < 9; k++) {
+  const d = k - 4;
+  mesh(Box(8.04, 0.03, 0.05), mat('#1f1208'), 0, 0.015, d, table);
+  mesh(Box(0.05, 0.03, 8.04), mat('#1f1208'), d, 0.015, 0, table);
+}
+const stoneG = new THREE.SphereGeometry(0.45, 16, 12);
+const sm = [0, mat('#15151d', { roughness: .25 }), mat('#f4efe4', { roughness: .28 })];
+const stones = new THREE.Group(), marks = new THREE.Group(); table.add(stones, marks);
+const at = i => [i % 9 - 4, (i / 9 | 0) - 4];
+
+/* ================= 角色建模 ================= */
+function makeTag(text, parent, y, color) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.font = '900 54px "Noto Serif TC", sans-serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 8; ctx.strokeStyle = '#140c0c'; ctx.strokeText(text, 256, 66);
+  ctx.fillStyle = color; ctx.fillText(text, 256, 66);
+  const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  p.position.set(0, y, 0); p.scale.set(2.1, 0.4, 1); parent.add(p);
+}
+
+const toyzGroup = new THREE.Group();
+const toyzHome = new THREE.Vector3(0, 0, -2.8);
+toyzGroup.position.copy(toyzHome); arena.add(toyzGroup);
+{
+  mesh(Box(0.95, 1.35, 0.55), mat('#d9681c'), 0, 1.5, 0, toyzGroup);
+  mesh(Box(0.4, 0.2, 0.04), mat('#fff'), 0.22, 1.85, 0.29, toyzGroup);
+  for (const d of [-0.28, 0.28]) mesh(Box(0.32, 0.85, 0.35), mat('#d9681c'), d, 0.45, 0.2, toyzGroup);
+  const head = new THREE.Group(); head.position.set(0, 2.55, 0.08); toyzGroup.add(head);
+  mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 24), mat('#f0b648'), 0, 0, 0.12, head);
+  mesh(new THREE.CircleGeometry(0.48, 28), faceMats.toyz, 0, 0, 0.15, head);
+  makeTag('受刑人 Toyz', toyzGroup, 3.45, '#ffaa66');
+}
+
+const tongGroup = new THREE.Group();
+const tongHome = new THREE.Vector3(-3.5, 0, -2.4);
+tongGroup.position.copy(tongHome); tongGroup.lookAt(0, 0, 2.2); arena.add(tongGroup);
+const tongArm = new THREE.Group();
+{
+  const uni = mat('#1d2e4a', { metalness: .25 });
+  const gold = mat('#e5b44c', { metalness: .78 });
+  mesh(Box(1.3, 1.5, 0.78), uni, 0, 1.6, 0, tongGroup);
+  mesh(Box(0.22, 0.22, 0.06), gold, -0.32, 1.9, 0.41, tongGroup);
+  mesh(Box(1.35, 0.15, 0.82), gold, 0, 0.95, 0, tongGroup);
+  for (const d of [-0.36, 0.36]) mesh(Box(0.42, 0.9, 0.46), uni, d, 0.45, 0, tongGroup);
+  const head = new THREE.Group(); head.position.set(0, 2.8, 0.1); tongGroup.add(head);
+  mesh(new THREE.TorusGeometry(0.55, 0.06, 8, 24), gold, 0, 0, 0.14, head);
+  mesh(new THREE.CircleGeometry(0.58, 28), faceMats.tong, 0, 0, 0.18, head);
+  mesh(new THREE.CylinderGeometry(0.52, 0.46, 0.3, 12), uni, 0, 0.65, 0, head);
+  mesh(Box(0.82, 0.06, 0.4), mat('#111'), 0, 0.52, 0.35, head);
+  tongArm.position.set(0.75, 2.05, 0.25);
+  tongGroup.add(tongArm);
+  mesh(Box(0.32, 0.32, 1.4), uni, 0, 0, 0.7, tongArm);
+  mesh(Box(0.34, 0.34, 0.18), gold, 0, 0, 1.38, tongArm);
+  mesh(new THREE.SphereGeometry(0.22, 10, 10), mat('#dfa882'), 0, 0, 1.56, tongArm);
+  tongArm.rotation.x = 1.45;
+  makeTag('獄警長 統神', tongGroup, 3.85, '#ffd87a');
+}
+
+const shinoGroup = new THREE.Group(); shinoGroup.visible = false; arena.add(shinoGroup);
+{
+  mesh(Box(0.75, 1.25, 0.45), mat('#f285b5'), 0, 1.4, 0, shinoGroup);
+  for (const d of [-0.2, 0.2]) mesh(Box(0.26, 0.85, 0.28), mat('#f0c8d8'), d, 0.42, 0, shinoGroup);
+  const head = new THREE.Group(); head.position.set(0, 2.38, 0.08); shinoGroup.add(head);
+  mesh(new THREE.CircleGeometry(0.44, 24), faceMats.shino, 0, 0, 0.12, head);
+  makeTag('篠崎泫', shinoGroup, 3.25, '#ff99cc');
+}
+
+const chaoGroup = new THREE.Group(); chaoGroup.visible = false; arena.add(chaoGroup);
+{
+  mesh(Box(1.2, 1.48, 0.68), mat('#1b1815'), 0, 1.55, 0, chaoGroup);
+  mesh(new THREE.TorusGeometry(0.36, 0.075, 8, 20), mat('#ffd040', { metalness: .9 }), 0, 1.75, 0.35, chaoGroup);
+  for (const d of [-0.32, 0.32]) mesh(Box(0.38, 0.9, 0.4), mat('#141418'), d, 0.45, 0, chaoGroup);
+  const head = new THREE.Group(); head.position.set(0, 2.85, 0.3); chaoGroup.add(head);
+  mesh(new THREE.CircleGeometry(0.48, 24), faceMats.chao, 0, 0, 0.14, head);
+  makeTag('8+9 超哥', chaoGroup, 3.6, '#ff6655');
+}
+
+const mingGroup = new THREE.Group(); mingGroup.visible = false; arena.add(mingGroup);
+const mingArms = [];
+{
+  mesh(Box(0.8, 1.2, 0.45), mat('#e0389a'), 0, 1.4, 0, mingGroup);
+  for (const d of [-0.22, 0.22]) mesh(Box(0.26, 0.85, 0.28), mat('#222'), d, 0.42, 0, mingGroup);
+  for (const d of [-1, 1]) { const a = new THREE.Group(); a.position.set(d * 0.5, 1.9, 0); mingGroup.add(a); mingArms.push(a); mesh(Box(0.18, 0.95, 0.18), mat('#f7d6c4'), 0, -0.42, 0, a); }
+  mesh(new THREE.CircleGeometry(0.48, 24), faceMats.ming, 0, 2.55, 0.3, mingGroup);
+  makeTag('國際美人 鍾明軒', mingGroup, 3.45, '#ff66dd');
+}
+const disco = new THREE.Group(); disco.visible = false; arena.add(disco);
+['#ff00aa', '#00e5ff', '#ffee00', '#7c4dff', '#00ff88', '#ff3333', '#ff00aa', '#00e5ff'].forEach((c, i) => mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: c }), Math.cos(i * .785) * 5.5, 3.6, Math.sin(i * .785) * 5.5, disco));
+const railM = mat('#8d96a5', { metalness: .8, roughness: .35 });
+for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10; mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.1, 6), railM, Math.cos(a) * 6.95, 0.55, Math.sin(a) * 6.95, arena); }
+mesh(new THREE.TorusGeometry(6.95, 0.06, 6, 56), railM, 0, 1.1, 0, arena).rotation.x = Math.PI / 2;
+
+const titans = [];
+for (let k = 0; k < 6; k++) {
+  const tg = new THREE.Group();
+  const a = (k / 6) * Math.PI * 2 + 0.3;
+  const dist = 6.2 + (k % 2) * 1.2;
+  tg.position.set(Math.cos(a) * dist, -2.5, Math.sin(a) * dist);
+  tg.lookAt(0, -6, 0);
+  const skin = mat('#d98e73'), red = mat('#9c2f2a');
+  mesh(Box(2.2, 2.8, 1.3), skin, 0, 4, 0, tg);
+  for (let j = 0; j < 4; j++) mesh(Box(1.9, .14, .1), red, 0, 3 + j * .6, .68, tg);
+  for (const x of [-.65, .65]) mesh(Box(.8, 2.8, .9), skin, x, 1.3, 0, tg);
+  for (const x of [-1.55, 1.55]) { mesh(Box(.6, 3.8, .6), skin, x, 3.3, .1, tg); mesh(Box(.9, .8, .9), red, x, 1.2, .2, tg); }
+  mesh(new THREE.SphereGeometry(1.5, 16, 16), skin, 0, 6.8, 0, tg);
+  mesh(new THREE.CircleGeometry(1.4, 28), faceMats.titan, 0, 6.8, 1.55, tg);
+  tg.scale.setScalar(0.7); tg.userData = { basePos: tg.position.clone(), cut: false, fall: 0 };
+  tg.visible = false; arena.add(tg); titans.push(tg);
+}
+
+const ambGroup = new THREE.Group(); ambGroup.visible = false; arena.add(ambGroup);
+mesh(Box(4.6, 2.1, 2.0), mat('#f4f6fa'), 0, 1.3, 0, ambGroup);
+mesh(Box(4.7, 0.4, 2.05), mat('#e02828'), 0, 1.0, 0, ambGroup);
+const planeGroup = new THREE.Group(); planeGroup.visible = false; arena.add(planeGroup);
+mesh(Box(6, 1.1, 1.2), mat('#f4f6fa'), 0, 0, 0, planeGroup);
+mesh(Box(1.4, 0.18, 6.2), mat('#d9e2f0'), 0, 0, 0, planeGroup);
+mesh(Box(0.6, 1.4, 0.18), mat('#e02828'), -2.7, 0.8, 0, planeGroup);
+
+function makeHand(sleeveHex) {
+  const g = new THREE.Group(); const skin = mat('#dfa882');
+  mesh(Box(0.48, 0.25, 3.6), mat(sleeveHex), 0, 0.04, 2.1, g);
+  mesh(Box(0.54, 0.3, 0.42), mat('#e5b44c', { metalness: .7 }), 0, 0.02, 0.42, g);
+  mesh(Box(0.54, 0.15, 0.58), skin, 0, 0, 0, g);
+  [[-0.2,.42],[-0.06,.5],[0.07,.47],[0.2,.38]].forEach(([fx, fl]) => mesh(Box(0.1, 0.1, fl), skin, fx, 0, -0.29 - fl / 2, g));
+  const st = mesh(stoneG, sm[1], 0, -0.22, -0.58, g); st.scale.set(0.82, 0.4, 0.82);
+  g.userData.st = st; g.scale.setScalar(0.27); g.visible = false; arena.add(g);
+  return g;
+}
+const hands = { 1: makeHand('#1d2e4a'), 2: makeHand('#d9681c') };
+let handAnim = { t: 1, c: 1, x: 0, z: 0, dur: 0.85 };
+function reachHand(c, lx, lz) {
+  handAnim = { t: 0, c, x: lx * 0.38, z: lz * 0.38, dur: 0.6 };
+  hands[c].userData.st.material = sm[c];
+}
+
+/* ================= 粒子特效與評語（字幕延長 +1.5 秒） ================= */
+let parts = [];
+function burst(x, y, z, color, n = 22, sp = 4.5) {
+  for (let k = 0; k < n; k++) {
+    const o = new THREE.Mesh(new THREE.TetrahedronGeometry(0.12), new THREE.MeshBasicMaterial({ color }));
+    o.position.set(x, y, z);
+    const v = new THREE.Vector3(R() - .5, R() * .9, R() - .5).multiplyScalar(sp);
+    arena.add(o); parts.push({ o, v, t: 0, life: 0.7 + R() * 0.6 });
+  }
+}
+let ptTimer, cTimer, msgTimer;
+function popBanner(html, dur = 1500, cls = '') {
+  clearTimeout(ptTimer); $('boom').className = cls; $('boom').innerHTML = `<div>${html}</div>`; $('boom').style.display = 'grid';
+  ptTimer = setTimeout(() => { $('boom').style.display = 'none'; }, dur + 500);
+}
+function popComment(text, color) {
+  clearTimeout(cTimer);
+  const el = $('commentPop'); el.textContent = text; el.style.color = color;
+  el.style.display = 'block'; cTimer = setTimeout(() => { el.style.display = 'none'; }, 1750);
+}
+const flash = (bg, ms = 220) => { $('fx').style.background = bg; setTimeout(() => { $('fx').style.background = ''; }, ms); };
+
+/* ================= 狀態與天氣控制 ================= */
+let mode = 'roam', S, hist, busy = false, gen = 0, swapped = false;
+let shinoTurns = 0, eatTurns = 0, extraMoves = 0, threatNext = false, stormy = false, lastThunder = 0;
+let shake = 0, chaoAnim = null, godAnim = null, titanAnim = null, tongArmAnim = 0, endAnim = null, riseProg = 0;
+const pvp = () => $('mode').value === '-1';
+const pCol = () => swapped ? 2 : 1;
+const aCol = () => swapped ? 1 : 2;
+const say = (t, ms = 3000) => {
+  clearTimeout(msgTimer);
+  const el = $('msg');
+  if (!t) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.textContent = t;
+  el.style.display = 'block';
+  msgTimer = setTimeout(() => { el.style.display = 'none'; el.textContent = ''; }, Math.max(1000, ms - 1000));
+};
+
+let goodStreak = 0, badStreak = 0, gazeTurns = 0, fearTurns = 0;
+const tongQ = tongGroup.quaternion.clone();
+function endFear() {
+  fearTurns = 0; mingGroup.visible = disco.visible = false; tongGroup.quaternion.copy(tongQ); tongGroup.position.copy(tongHome);
+  hemi.color.set('#fff6e0');
+  if (stormy) { stormy = false; triggerStorm(); } else clearStorm();
+}
+function tick(c) {
+  if (c === aCol()) { if (shinoTurns > 0) shinoTurns--; if (gazeTurns > 0 && --gazeTurns === 0) chaoGroup.visible = false; }
+  else { if (fearTurns > 0 && --fearTurns === 0) endFear(); if (domTurns > 0) domTurns--; if (handTurns > 0) handTurns--; }
+  updateLocks();
+}
+function clearStorm() {
+  stormy = false; rainLines.visible = false; sunOrb.visible = true; cloudMat.color.set('#ffffff');
+  scene.background = new THREE.Color('#6db4e8'); scene.fog = new THREE.FogExp2('#8cc8f0', 0.008);
+  hemi.intensity = 1.1; sun.intensity = 1.2; $('badgeStorm').style.display = 'none';
+}
+function triggerStorm() {
+  if (stormy || mode !== 'play') return;
+  stormy = true; rainLines.visible = true; sunOrb.visible = false;
+  cloudMat.color.set('#3b4252');
+  scene.background = new THREE.Color('#283244');
+  scene.fog = new THREE.FogExp2('#283244', 0.015);
+  hemi.intensity = 0.55; sun.intensity = 0.35;
+  $('badgeStorm').style.display = 'block';
+  playThunder(); flash('#ffffff66', 180);
+}
+
+let playerPos = new THREE.Vector3(0, 2.1, 12.0), yaw = 0, pitch = 0;
+const keys = {};
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyE' && mode === 'roam') handleInteract(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+function handleInteract() {
+  const dDoor = playerPos.distanceTo(new THREE.Vector3(6.0, 2.1, cellCenter.z));
+  const dTable = playerPos.distanceTo(new THREE.Vector3(11.2, 2.1, cellCenter.z));
+  if (dTable < 4.5 && doorOpen) {
+    mode = 'rising'; riseProg = 0;
+    $('roamHud').style.display = 'none';
+    skyWorld.visible = true; sunOrb.visible = true; cloudMat.color.set('#ffffff');
+    scene.background = new THREE.Color('#6db4e8');
+    scene.fog = new THREE.FogExp2('#8cc8f0', 0.008);
+    hemi.color.set('#fff6e0'); hemi.intensity = 1.1; sun.intensity = 1.2;
+    say('地面升空！前往空中決鬥擂台！');
+  } else if (dDoor < 5.2) {
+    doorOpen = !doorOpen; se(doorOpen ? 160 : 95, .25, 'sawtooth', .2, doorOpen ? 240 : 60);
+    say(doorOpen ? '鐵門已開！請走進牢房靠近圍棋桌按 E 升空對弈。' : '鐵門已關。');
+  }
+}
+
+function enterPlayMode() {
+  mode = 'play'; $('dockWrap').style.display = 'flex';
+  resize();
+  view = homeView(); hud();
+  say('抵達空中決鬥擂台！請「龍的傳人」先落子！');
+}
+function enterRoamMode() {
+  clearActs(); endPunch();
+  if (fearTurns) endFear();
+  endTrip();
+  mode = 'roam'; $('dockWrap').style.display = 'none'; $('roamHud').style.display = 'flex';
+  resize();
+  prisonGroup.visible = true; skyWorld.visible = false; rainLines.visible = false; stormy = false;
+  $('badgeStorm').style.display = 'none'; arena.position.y = 0;
+  scene.background = new THREE.Color('#10151e'); scene.fog = new THREE.FogExp2('#10151e', 0.025);
+  hemi.color.set('#8fa6c4'); hemi.intensity = 0.65;
+  $('info').textContent = '監獄漫遊中';
+}
+
+function updateLocks() {
+  const locked = eatTurns > 0 || fearTurns > 0 || domTurns > 0 || S.over;
+  ['btnDom','btnWar','btnLai'].forEach(id => $(id).disabled = locked);
+  ['btnPass','btnUndo'].forEach(id => $(id).disabled = fearTurns > 0 || domTurns > 0);
+  $('btnGaze').disabled = locked || gazeTurns > 0; $('btnMing').disabled = locked;
+  ['btnGod','btnChao','btnSummon','btnTitan','btnThreat','btnBoomStone'].forEach(id => $(id).disabled = locked);
+  $('badgeShino').style.display = shinoTurns > 0 ? 'block' : 'none';
+  $('badgeEat').style.display = eatTurns > 0 ? 'block' : 'none';
+  $('badgeTitan').style.display = extraMoves > 0 ? 'block' : 'none';
+  tongGroup.visible = eatTurns <= 0;
+  shinoGroup.visible = shinoTurns > 0;
+  $('badgeShino').textContent = `💖 篠崎泫站台加持！Toyz 強化剩 ${shinoTurns} 回合`;
+  if (shinoTurns > 0) shinoGroup.position.set(3.1, 0, -2.2);
+}
+
+function draw() {
+  stones.clear(); marks.clear();
+  S.b.forEach((c, i) => {
+    if (!c) return;
+    const [x, z] = at(i);
+    mesh(stoneG, sm[c], x, 0.2, z, stones).scale.y = 0.44;
+    if (group(S.b, i).l.size === 1) {
+      mesh(new THREE.TorusGeometry(0.47, 0.06, 4, 16), new THREE.MeshBasicMaterial({ color: '#ff2838' }), x, 0.12, z, marks).rotation.x = Math.PI / 2;
+    }
+  });
+  if (S.last >= 0) {
+    const [x, z] = at(S.last);
+    mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: '#ffcc33' }), x, 0.52, z, marks);
+  }
+  hud();
+}
+function hud() {
+  const pc = pCol(), ac2 = aCol();
+  if (mode === 'play') $('info').textContent = `${S.turn === pc ? '龍的傳人' : 'Toyz'}(${S.turn === 1 ? '黑' : '白'})・第${S.rec.length + 1}手`;
+  $('e1').style.width = S.e[pc] + '%'; $('e2').style.width = S.e[ac2] + '%';
+  updateLocks();
+}
+
+function resetGame() {
+  endTrip(); clearActs(); endPunch(); domTurns = handTurns = 0; warOn = false; emote = null; stars.visible = guanGroup.visible = false; tongBack(); clearStorm(); gen++; gazeTurns = 0; if (fearTurns) endFear(); goodStreak = badStreak = 0; swapped = false; shinoTurns = 0; eatTurns = 0; extraMoves = 0; threatNext = false; stormy = false;
+  chaoAnim = godAnim = titanAnim = endAnim = null; rainLines.visible = false; $('badgeStorm').style.display = 'none';
+  ambGroup.visible = chaoGroup.visible = planeGroup.visible = false;
+  titans.forEach(t => { t.visible = false; t.position.copy(t.userData.basePos); t.rotation.set(0, 0, 0); t.lookAt(arena.position.x, arena.position.y - 2.5, arena.position.z); t.userData.q = t.quaternion.clone(); t.userData.cut = false; t.userData.fall = 0; });
+  toyzGroup.visible = true; toyzGroup.position.copy(toyzHome); toyzGroup.rotation.set(0, 0, 0);
+  tongGroup.position.copy(tongHome);
+  if (mode === 'play') {
+    sunOrb.visible = true; cloudMat.color.set('#ffffff');
+    scene.background = new THREE.Color('#6db4e8'); scene.fog = new THREE.FogExp2('#8cc8f0', 0.008);
+  }
+  S = { b: Array(81).fill(0), turn: 1, ko: -1, pass: 0, last: -1, over: false, cap: [0,0,0], e: [0,0,0], rec: [] };
+  hist = []; busy = false; $('end').style.display = 'none';
+  draw();
+}
+
+function makeMove(i, isTongHelp = false) {
+  const c = S.turn, r = playMove(S.b, i, c, S.ko);
+  if (!r) { return; }
+  const pc = pCol();
+  if (c === pc && !pvp() && !isTongHelp) {
+    const best = rank(pc, 0);
+    const diff = best.length ? best[0].v - (best.find(m => m.i === i) || { v: -9 }).v : 0;
+    const good = diff <= 1.5 || r.cap.length > 0, bad = !good && (diff > 9 || r.libs === 1);
+    if (good || bad) emote = { t: 0, split: bad };
+    if (good) popComment('蝦子好吃！', '#6ef0b8'); else if (bad) popComment('醋飯難吃！', '#ff7066');
+    goodStreak = good ? goodStreak + 1 : 0; badStreak = bad ? badStreak + 1 : 0;
+    if (badStreak >= 3) triggerStorm(); if (goodStreak >= 3) clearStorm();
+  }
+  if (c === pc || pvp()) hist.push(JSON.stringify({ S, swapped }));
+  S.b = r.b; S.ko = r.ko; S.last = i; S.pass = 0;
+  S.rec.push((c === 1 ? 'B ' : 'W ') + name(i));
+  S.cap[c] += r.cap.length;
+  S.e[c] = Math.min(100, S.e[c] + (c === pc ? 14 : 5) + r.cap.length * (c === pc ? 14 : 8));
+
+  const [lx, lz] = at(i);
+  if (!isTongHelp) reachHand(c, lx, lz);
+  se(c === 1 ? 185 : 260, .12, 'triangle', .35, 70);
+  if (r.cap.length) { burst(lx * 0.38, 1.5, lz * 0.38, '#ffd24c', 22, 4); se(780, .28, 'square', .08, 120); }
+
+  if (c === pc && extraMoves > 0) {
+    extraMoves--;
+    if (extraMoves === 0) {
+      titanAnim = null; titans.forEach(t => t.visible = false); view = homeView();
+      toyzGroup.position.copy(toyzHome); toyzGroup.rotation.set(0, 0, 0);
+      S.turn = 3 - c; say('Toyz 砍完巨人跑回來了！輪到他下棋。');
+    } else {
+      say(`趁 Toyz 砍巨人中，你還可以再偷下 ${extraMoves} 步！`);
+    }
+  } else {
+    S.turn = 3 - c;
+  }
+  tick(c);
+  if (eatTurns > 0) eatTurns--;
+  draw();
+  if (S.turn === aCol() && !pvp() && extraMoves === 0) aiThink();
+}
+
+/* ===== 覺醒難度 AI：蒙地卡羅樹搜尋＋RAVE ===== */
+function goEngine() {
+  const D = [-1, 1, -11, 11], A = [-12, -11, -10, -1, 1, 10, 11, 12], PTS = [];
+  for (let y = 1; y <= 9; y++) for (let x = 1; x <= 9; x++) PTS.push(y * 11 + x);
+  const mark = new Int32Array(121), st = new Int16Array(121), tmp = new Int8Array(121), R = Math.random;
+  let stamp = 0, size = 0, lib = 0, caps = 0;
+  function libs(b, p, max) {
+    const c = b[p]; let l = 0; mark[p] = ++stamp; st[0] = p; size = 1;
+    for (let k = 0; k < size; k++) for (let i = 0; i < 4; i++) {
+      const q = st[k] + D[i];
+      if (mark[q] === stamp) continue;
+      if (b[q] === 0) { mark[q] = stamp; lib = q; if (++l >= max) return l; }
+      else if (b[q] === c) { mark[q] = stamp; st[size++] = q; }
+    }
+    return l;
+  }
+  function play(b, p, c, ko) {
+    if (b[p] || p === ko) return -2;
+    b[p] = c; caps = 0; let cp = -1;
+    for (let i = 0; i < 4; i++) {
+      const q = p + D[i];
+      if (b[q] === 3 - c && !libs(b, q, 1)) { if (size === 1) cp = q; caps += size; for (let k = 0; k < size; k++) b[st[k]] = 0; }
+    }
+    const l = libs(b, p, 2);
+    if (!l) { b[p] = 0; return -2; }
+    return caps === 1 && size === 1 && l === 1 ? cp : -1;
+  }
+  function eye(b, p, c) {
+    for (let i = 0; i < 4; i++) { const v = b[p + D[i]]; if (v !== c && v !== 3) return false; }
+    let bad = 0, edge = 0;
+    for (const d of [-12, -10, 10, 12]) { const v = b[p + d]; if (v === 3) edge = 1; else if (v === 3 - c) bad++; }
+    return bad + edge < 2;
+  }
+  function tryMove(b, p, c, ko) {
+    if (b[p] || p === ko || eye(b, p, c)) return -2;
+    let e = 0; for (let i = 0; i < 4; i++) if (!b[p + D[i]]) e++;
+    if (e >= 2) return play(b, p, c, ko);
+    tmp.set(b);
+    const r = play(b, p, c, ko);
+    if (r !== -2 && !caps && libs(b, p, 2) === 1 && (size > 2 || R() < .7)) { b.set(tmp); return -2; }
+    return r;
+  }
+  const hot = [];
+  function tactics(b, c, last) {
+    hot.length = 0;
+    if (last < 0) return;
+    if (b[last] === 3 - c && libs(b, last, 2) === 1) hot.push(lib);
+    for (let i = 0; i < 4; i++) {
+      const q = last + D[i];
+      if (b[q] === c && libs(b, q, 2) === 1) {
+        const esc = lib; let e = 0; for (let j = 0; j < 4; j++) if (!b[esc + D[j]]) e++;
+        if (e >= 2) hot.push(esc);
+      }
+    }
+    if (hot.length) return;
+    for (let i = 0; i < 8; i++) {
+      const q = last + A[i];
+      if (b[q] !== 0) continue;
+      let m = 0; for (let j = 0; j < 4; j++) { const v = b[q + D[j]]; if (v === 1) m |= 1; else if (v === 2) m |= 2; }
+      if (m === 3) hot.push(q);
+    }
+  }
+  function winner(b) {
+    let s = -5.5;
+    for (const p of PTS) {
+      let v = b[p];
+      if (!v) { let m = 0; for (let i = 0; i < 4; i++) { const n = b[p + D[i]]; if (n === 1) m |= 1; else if (n === 2) m |= 2; } v = m === 3 ? 0 : m; }
+      if (v === 1) s++; else if (v === 2) s--;
+    }
+    return s > 0 ? 1 : 2;
+  }
+  function makeNode(b, c, ko, last) {
+    const m = [], h = [], v = [];
+    tactics(b, c, last); const urgent = hot.slice();
+    const t = new Int8Array(121);
+    for (const p of PTS) {
+      if (b[p] || p === ko || eye(b, p, c)) continue;
+      t.set(b); if (play(t, p, c, ko) === -2) continue;
+      const got = caps, l = libs(t, p, 3), x = p % 11, y = p / 11 | 0, line = Math.min(x, y, 10 - x, 10 - y);
+      let w = .5, n = 10, near = 0;
+      for (const d of A) if (b[p + d] === 1 || b[p + d] === 2) near++;
+      if (got) { w = .75; n = 16 + got * 6; }
+      else if (l === 1) { w = .15; n = 20; }
+      else if (urgent.includes(p)) { w = .72; n = 18; }
+      else if (!near && line === 1) w = .15;
+      else if (!near && line === 2) w = .35;
+      else if (line >= 3 || near) w = .58;
+      m.push(p); h.push(w); v.push(n);
+    }
+    const len = m.length, node = { m, n: new Float32Array(len), w: new Float32Array(len), rn: Float32Array.from(v), rw: new Float32Array(len), kid: new Array(len), total: 1 };
+    for (let i = 0; i < len; i++) node.rw[i] = v[i] * h[i];
+    return node;
+  }
+  return function start(b81, color, ko81) {
+    const root0 = new Int8Array(121).fill(3);
+    PTS.forEach((p, i) => root0[p] = b81[i]);
+    const rko = ko81 < 0 ? -1 : PTS[ko81], root = makeNode(root0, color, rko, -1);
+    const b = new Int8Array(121), seq = new Int16Array(400), first = new Int8Array(121), empty = new Int16Array(81);
+    function once() {
+      b.set(root0);
+      let node = root, c = color, ko = rko, last = -1, len = 0, passes = 0;
+      const path = [], pick = [];
+      while (node && node.m.length) {
+        let best = 0, bv = -1;
+        for (let i = 0; i < node.m.length; i++) {
+          const n = node.n[i], rn = node.rn[i], beta = rn / (n + rn + .004 * n * rn + 1e-9);
+          const val = (1 - beta) * (n ? node.w[i] / n : 0) + beta * node.rw[i] / (rn || 1) + R() * .002;
+          if (val > bv) { bv = val; best = i; }
+        }
+        const p = node.m[best];
+        path.push(node); pick.push(best);
+        ko = play(b, p, c, ko); seq[len++] = p; last = p; c = 3 - c;
+        if (!node.kid[best]) { if (node.n[best] >= 6) node.kid[best] = makeNode(b, c, ko, last); else break; }
+        node = node.kid[best];
+      }
+      let ne = 0; for (const p of PTS) if (!b[p]) empty[ne++] = p;
+      while (passes < 2 && len < 220) {
+        let mv = -1, nk = -1;
+        tactics(b, c, last);
+        if (hot.length && R() < .92) { const p = hot[R() * hot.length | 0], r = tryMove(b, p, c, ko); if (r !== -2) { mv = p; nk = r; } }
+        if (mv < 0) {
+          ne = 0; for (const p of PTS) if (!b[p]) empty[ne++] = p;
+          while (ne) { const i = R() * ne | 0, p = empty[i], r = tryMove(b, p, c, ko); if (r !== -2) { mv = p; nk = r; break; } empty[i] = empty[--ne]; }
+        }
+        if (mv < 0) { passes++; ko = -1; last = -1; seq[len++] = 0; }
+        else { passes = 0; ko = nk; last = mv; seq[len++] = mv; }
+        c = 3 - c;
+      }
+      const win = winner(b);
+      first.fill(0);
+      for (let d = len - 1; d >= 0; d--) {
+        const col = d & 1 ? 3 - color : color;
+        if (seq[d]) first[seq[d]] = col;
+        if (d < path.length) {
+          const nd = path[d], r = win === col ? 1 : 0, i0 = pick[d];
+          nd.n[i0]++; nd.w[i0] += r;
+          for (let i = 0; i < nd.m.length; i++) if (first[nd.m[i]] === col) { nd.rn[i]++; nd.rw[i] += r; }
+        }
+      }
+    }
+    return {
+      run(ms) { const end = Date.now() + ms; let k = 0; do { once(); k++; } while (Date.now() < end); return k; },
+      result() { return root.m.map((p, i) => [PTS.indexOf(p), root.n[i]]); }
+    };
+  };
+}
+/* 多執行緒搜尋；瀏覽器不支援 Worker 時改在主畫面分段計算 */
+function strongMove(board, color, ko, ms, done) {
+  const sum = new Array(81).fill(-1), add = list => list.forEach(([i, n]) => sum[i] = Math.max(0, sum[i]) + n);
+  const finish = () => { let best = -1; sum.forEach((n, i) => { if (n >= 0 && (best < 0 || n > sum[best])) best = i; }); done(best); };
+  const fallback = () => {
+    const s = goEngine()(board, color, ko), end = Date.now() + ms;
+    (function slice() { s.run(40); if (Date.now() < end) setTimeout(slice, 0); else { add(s.result()); finish(); } })();
+  };
+  try {
+    const src = goEngine.toString() + ';onmessage=e=>{const d=e.data,s=goEngine()(d.board,d.color,d.ko);s.run(d.ms);postMessage(s.result())}';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const count = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)), ws = [];
+    let got = 0, over = false;
+    const stop = () => { over = true; clearTimeout(timer); ws.forEach(w => w.terminate()); URL.revokeObjectURL(url); };
+    const bail = () => { if (over) return; stop(); if (got) finish(); else fallback(); };
+    const timer = setTimeout(bail, ms + 3000);
+    for (let i = 0; i < count; i++) {
+      const w = new Worker(url); ws.push(w);
+      w.onmessage = e => { if (over) return; add(e.data); if (++got === count) { stop(); finish(); } };
+      w.onerror = bail;
+      w.postMessage({ board, color, ko, ms });
+    }
+  } catch (e) { fallback(); }
+}
+
+function aiThink() {
+  busy = true; const g = gen;
+  setTimeout(() => {
+    if (g !== gen || S.over) return;
+    busy = false;
+    if (threatNext) {
+      threatNext = false;
+      popBanner('被威脅增加刑期<br><small style="font-size:26px">所以下虛著！</small>', 1500);
+      say('Toyz：「被威脅增加刑期，所以下虛著！」');
+      passTurn(); return;
+    }
+    const ac2 = aCol();
+    if (S.e[ac2] >= 100 && S.rec.length - (S.ult || 0) >= 40 && R() < 0.72) {
+      S.e[ac2] = 0; S.ult = S.rec.length; domain();
+    }
+    if ($('mode').value === '0' && !(gazeTurns > 0 || fearTurns > 0 || shinoTurns > 0)) return hardThink(g, ac2);
+    const list = rank(ac2, gazeTurns > 0 || fearTurns > 0 ? 22 : shinoTurns > 0 ? 0 : +$('mode').value);
+    if (!list.length || list[0].v < -2) return passTurn();
+    makeMove(list[0].i);
+  }, 650);
+}
+
+function hardThink(g, c) {
+  // 玩家虛手且 Toyz 盤面已經領先，直接虛手收局
+  const t = area(S.b);
+  if (S.pass > 0 && (c === 1 ? t.b > t.w : t.w > t.b)) return passTurn();
+  busy = true; say('Toyz 認真思考中…');
+  const key = () => S.b.join('') + S.turn, before = key();
+  strongMove(S.b.slice(), c, S.ko, 5000, i => {
+    if (g !== gen || S.over) return;
+    busy = false;
+    if (S.turn !== c) return;
+    if (key() !== before) return aiThink();
+    if (i < 0) return passTurn();
+    makeMove(i);
+  });
+}
+
+function passTurn() {
+  if (S.over || busy) return;
+  S.rec.push((S.turn === 1 ? 'B' : 'W') + ' pass');
+  tick(S.turn); S.turn = 3 - S.turn; S.ko = -1; hud();
+  if (++S.pass >= 2) return finishGame();
+  if (S.turn === aCol() && !pvp()) aiThink();
+}
+
+function finishGame(winner) {
+  S.over = true; busy = false; gen++; gazeTurns = 0; if (fearTurns) endFear();
+  const t = area(S.b), win = winner || (t.b > t.w ? 1 : 2);
+  const won = win === pCol();
+  endAnim = { t: 0, won };
+  if (won) {
+    popBanner('獲勝！統神抓 Toyz 去吃牢飯！', 2200);
+    setTimeout(() => {
+      $('end').innerHTML = `<h2 style="color:#ffd87a">♛ 龍的傳人獲勝！</h2><p style="font-size:17px;max-width:540px;color:#ffe6b0">Toyz：「唉……公道伯我自己退一步，統神你別抓啦，我自己進去吃牢飯，記得幫我推飲料！」</p><p>黑 ${t.b}　白 ${t.w}（含貼目 5.5）</p><button onclick="resetGame()">再來一局</button>`;
+      $('end').style.display = 'flex';
+    }, 1700);
+  } else {
+    popBanner('敗北！Toyz 搭飛機回香港！', 1500);
+    const endHtml = `<h2 style="color:#ff6655">Toyz 搭飛機飛回香港！</h2><p style="font-size:17px;max-width:540px;color:#ffcccc">「幹我一步都沒有退欸！這樣算我輸喔！」</p><p>黑 ${t.b}　白 ${t.w}（含貼目 5.5）</p><button onclick="resetGame()">我不服！重開</button>`, g0 = gen;
+    setTimeout(() => { if (g0 === gen) startTrip(endHtml); }, 1500);
+  }
+  updateLocks();
+}
+
+/* ================= 底部按鈕（由弱到強） ================= */
+$('btnPass').onclick = () => { if (S.turn === pCol() || pvp()) { say('「給你下啦乞丐！」'); passTurn(); } };
+$('btnUndo').onclick = () => {
+  if (!hist.length || S.over) return;
+  const saved = JSON.parse(hist.pop()); S = saved.S; swapped = saved.swapped;
+  draw(); say('「我先退一步！」已悔棋。');
+};
+$('btnThreat').onclick = () => {
+  if (S.over || eatTurns > 0) return;
+  threatNext = true;
+  popBanner('恐嚇成功！<br><small style="font-size:28px">Toyz：被威脅增加刑期，所以下虛著！</small>', 1500);
+  say('已恐嚇 Toyz！他下一輪必下虛著。');
+};
+$('btnBoomStone').onclick = () => {
+  if (S.over || eatTurns > 0) return;
+  const ac2 = aCol(), lib = i => group(S.b, i).l.size;
+  const target = S.b.map((c, i) => i).filter(i => S.b[i] === ac2).sort((a, b) => lib(a) - lib(b))[0];
+  if (target != null) {
+    const [lx, lz] = at(target); S.b[target] = 0; S.cap[pCol()]++;
+    burst(lx * 0.38, 1.6, lz * 0.38, '#ffcc33', 38, 6); kit(4); punchAt(V(lx * 0.38 - .8, 0, lz * 0.38 - .6), 0);
+    shake = 0.6; flash('#ffaa0044', 240); se(85, .7, 'sawtooth', .3, 25);
+  }
+  popBanner('打碎你的冠軍戒指！！', 1400); cryAct(); draw();
+};
+$('btnSummon').onclick = () => {
+  if (S.over || eatTurns > 0 || S.turn !== pCol()) return;
+  const best = rank(pCol(), 0)[0]; if (!best) return;
+  line('Toyz：「toyz的狗！toyz的狗！toyz的狗！」', 3000);
+  kit(5.4); punchAt(V(toyzHome.x - 1.5, 0, toyzHome.z + .1), 3.2, true);
+  tongArmAnim = 1.0;
+  popBanner('神之一手！', 1200);
+  say(`統神伸出自己的手幫你下在 ${name(best.i)}！`);
+  setTimeout(() => makeMove(best.i, true), 260);
+};
+$('btnTitan').onclick = () => {
+  if (S.over || eatTurns > 0 || titanAnim) return;
+  titanAnim = { t: 0 }; extraMoves = 2; proposeAct();
+  titans.forEach(t => { t.visible = true; t.position.copy(t.userData.basePos); t.rotation.set(0, 0, 0); t.lookAt(0, -6, 0); t.userData.cut = false; t.userData.fall = 0; });
+  view = { a: 0, p: 0.38, r: cam.aspect < 1 ? 8.5 / cam.aspect : 10.5 };
+  popBanner('發動上天糖技能', 1500, 'top');
+  say('高空俯視！一群無垢巨人衝出來了，趁 Toyz 砍巨人快多下 2 步！');
+  updateLocks();
+};
+$('btnGod').onclick = () => {
+  if (S.over || eatTurns > 0 || godAnim) return;
+  if (busy || (S.turn !== pCol() && !pvp())) return;
+  S.b = S.b.map(c => c === 1 ? 2 : c === 2 ? 1 : 0); S.ko = -1; S.last = -1; draw();
+  say('Toyz 下的棋變成你的，你下的棋給他了！');
+  godAnim = { t: 0 }; boxerAct(); handTurns = 3;
+  popBanner('發動處刑技能', 1500, 'top');
+  se(95, .6, 'sawtooth', .32, 35);
+};
+$('btnGaze').onclick = () => {
+  if (S.over || eatTurns > 0 || fearTurns > 0 || chaoAnim || gazeTurns > 0) return;
+  gazeTurns = 3; chaoGroup.visible = true; chaoGroup.position.set(-7, 0, -2.9);
+  popBanner('發動血脈壓制技能', 1500, 'top');
+  say('館長和超哥一左一右盯著 Toyz！'); bubble(chaoGroup, '（死盯）', 2500); bubble(guanGroup, '（死盯）', 2500); se(120, .5, 'sawtooth', .2, 60); updateLocks();
+};
+$('btnMing').onclick = () => {
+  if (S.over || eatTurns > 0 || fearTurns > 0 || titanAnim) return;
+  fearTurns = 3; mingGroup.visible = disco.visible = true; mingGroup.position.set(7, 0, -0.6); shake = 1;
+  popBanner('發動恐懼技能<br><small>統神死亡</small>', 2500, 'top');
+  say('恐懼發動！（3 回合內無法使用技能）', 2500); updateLocks();
+};
+$('btnChao').onclick = () => {
+  if (S.over || eatTurns > 0 || chaoAnim) return;
+  clearActs(); chaoAnim = { t: 0 };
+  chaoGroup.visible = true; chaoGroup.position.set(-7, 0, -2.8);
+  ambGroup.visible = true; ambGroup.position.set(-14, 0, -2.8);
+  playSiren(); popBanner('發動出門當8~~+9技能', 1500, 'top');
+};
+$('btnScore').onclick = () => { const t = area(S.b); say(`形勢估算：黑 ${t.b} 目，白 ${t.w} 目（含白貼 5.5）`); };
+$('btnTop').onclick = () => { view = homeView(0.08); };
+$('btnResign').onclick = () => { if (!S.over) finishGame(aCol()); };
+$('btnRestart').onclick = () => resetGame();
+$('btnRoamMode').onclick = () => enterRoamMode();
+$('btnRule').onclick = () => { $('help').style.display = 'flex'; };
+$('btnBgm').onclick = e => {
+  music = !music; e.target.textContent = '音樂：' + (music ? '開' : '關');
+  if (ac) ac.resume(); if (customGain) customGain.gain.value = music ? 0.6 : 0;
+};
+$('btnSfx').onclick = e => { sound = !sound; e.target.textContent = '音效：' + (sound ? '開' : '關'); };
+$('mode').onchange = () => resetGame();
+$('roamAction').onclick = () => handleInteract();
+$('toggleDock').onclick = () => {
+  const wrap = $('dockWrap'); wrap.classList.toggle('collapsed');
+  $('toggleDock').textContent = wrap.classList.contains('collapsed') ? '▲ 展開選單' : '▼ 收起選單';
+  setTimeout(resize, 260);
+};
+
+/* ================= 滑鼠拖曳與主迴圈 ================= */
+var viewReady;
+function homeView(p = 0.78) {
+  const probe = new THREE.PerspectiveCamera(cam.fov, cam.aspect, 0.1, 100);
+  const pts = [];
+  for (const x of [-2.05, 2.05]) for (const z of [-2.05, 2.05]) pts.push([x, 1.38, z]);
+  if (p > 0.3) { pts.push([0, 3.05, -2.8]); if (cam.aspect > 1.3) pts.push([-3.5, 3.4, -2.4]); }
+  const v = new THREE.Vector3();
+  for (let r = 3; r < 16; r += 0.1) {
+    for (let ly = 0.8; ly <= 2.4; ly += 0.1) {
+      probe.position.set(0, 1.35 + Math.cos(p) * r, Math.sin(p) * r);
+      probe.lookAt(0, ly, -0.25); probe.updateMatrixWorld();
+      if (pts.every(q => { v.set(...q).project(probe); return Math.abs(v.x) < 0.96 && v.y > -0.94 && v.y < 0.9; }))
+        return { a: 0, p, r, ly, home: p };
+    }
+  }
+  return { a: 0, p, r: 16, ly: 1.2, home: p };
+}
+let view = homeView(); viewReady = true;
+const el = gl.domElement; let dragging = false, lx0 = 0, ly0 = 0, moved = 0;
+el.onpointerdown = e => { dragging = true; lx0 = e.clientX; ly0 = e.clientY; moved = 0; };
+el.onpointermove = e => {
+  if (!dragging) return;
+  const dx = e.clientX - lx0, dy = e.clientY - ly0; lx0 = e.clientX; ly0 = e.clientY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (mode === 'roam') { yaw -= dx * 0.005; pitch = Math.max(-0.6, Math.min(0.6, pitch - dy * 0.004)); }
+  else if (moved > 8) { view.home = 0; view.a -= dx * 0.006; view.p = Math.max(0.08, Math.min(1.25, view.p - dy * 0.005)); }
+};
+el.onpointerup = e => {
+  if (e.target !== gl.domElement) { dragging = false; return; }
+  dragging = false;
+  if (mode !== 'play' || moved > 8 || S.over || busy || (S.turn !== pCol() && !pvp())) return;
+  const r = el.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, cam);
+  const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(arena.position.y + 1.35)), new THREE.Vector3());
+  if (!hit) return;
+  const gx = Math.round((hit.x - arena.position.x) / 0.38 + 4);
+  const gz = Math.round((hit.z - arena.position.z) / 0.38 + 4);
+  if (gx >= 0 && gx < 9 && gz >= 0 && gz < 9) makeMove(gz * 9 + gx);
+};
+el.onwheel = e => { if (mode === 'play') { e.preventDefault(); view.home = 0; view.r = Math.min(22, Math.max(3.0, view.r + e.deltaY * 0.008)); } };
+function resize() { const w = main.clientWidth, h = main.clientHeight; if (w > 0 && h > 0) { gl.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); if (viewReady && view.home) view = homeView(view.home); } }
+addEventListener('resize', resize); resize();
+
+$('go').onclick = () => { audio(); $('start').style.display = 'none'; $('roamHud').style.display = 'flex'; resetGame(); };
+
+let lastMs = 0;
+/* ===== Toyz 搭飛機回香港過場 ===== */
+let trip = null;
+function startTrip(html) {
+  const g = new THREE.Group(); scene.add(g);
+  const box = (w, h, l, c, x, y, z, p = g) => mesh(Box(w, h, l), mat(c), x, y, z, p);
+  box(80, .4, 24, '#6b7078', 10, -.4, 0);
+  for (let x = -26; x < 48; x += 5) box(2.5, .05, .3, '#ffffff', x, -.17, 1.8);
+  box(70, .3, 60, '#1f6fa8', 85, -.6, 0);
+  box(60, .5, 40, '#4d7a52', 145, -.4, 0);
+  box(6, 4, 3, '#c9d3de', -10, 1.8, -6);
+  for (let i = 0; i < 16; i++) { const h = 5 + (i * 7) % 11; box(2.4, h, 2.4, ['#35507a', '#7a93b8', '#2b3550'][i % 3], 108 + i * 3, h / 2, -12 - (i % 3) * 3);
+    for (let y = 1.5; y < h - 1; y += 2) box(1.8, .4, .1, '#ffe58a', 108 + i * 3, y, -10.7 - (i % 3) * 3); }
+  for (let i = 0; i < 18; i++) mesh(new THREE.SphereGeometry(1.8, 8, 8), mat('#ffffff'), 30 + i * 4.5, 7 + (i % 3), -9 - (i % 4) * 2, g).scale.y = .5;
+  const sign = new THREE.Group(); sign.position.set(125, 0, -6); sign.scale.setScalar(3); g.add(sign);
+  makeTag('香港 HONG KONG', sign, 4, '#ffd87a');
+  for (let x = -1.8; x <= 1.8; x += .9) box(.45, .35, .05, '#3a6ea5', x, .12, .63, planeGroup).userData.tmp = true;
+  const face = mesh(new THREE.CircleGeometry(.38, 24), faceMats.toyz, .9, .15, .68, planeGroup); face.userData.tmp = true;
+  const walker = toyzGroup.clone(); walker.visible = true; walker.rotation.set(0, 0, 0); g.add(walker);
+  box(.7, .8, .35, '#8a3b2a', .9, .5, 0, walker);
+  const cap = document.createElement('div');
+  cap.style.cssText = 'position:fixed;left:5%;right:5%;bottom:8%;z-index:99;text-align:center;font-size:22px;color:#fff;background:#000a;padding:10px;border-radius:8px';
+  document.body.appendChild(cap);
+  scene.add(planeGroup); planeGroup.visible = true; face.visible = false;
+  arena.visible = prisonGroup.visible = skyWorld.visible = false; $('dockWrap').style.display = 'none';
+  clearStorm(); scene.fog = null;
+  trip = { g, cap, face, walker, html, done: false };
+}
+function tripStep(t) {
+  if (!trip) return;
+  const { cap, face, walker } = trip, P = planeGroup.position, k = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  let text;
+  if (t < 4) {
+    P.set(0, 1.2, 0); walker.position.set(-9 + 9 * k(0, 3.6), 0, 5 - 3.6 * k(0, 3.6)); walker.visible = t < 3.7;
+    cam.position.set(-4, 4, 12); cam.lookAt(-2, 1.5, 0); text = 'Toyz 拖著行李走向登機口…';
+  } else if (t < 8) {
+    face.visible = true; walker.visible = false; const u = k(4, 8);
+    P.set(40 * u * u, 1.2 + 11 * k(5.8, 8), 0); planeGroup.rotation.z = .25 * k(5.5, 6.5);
+    cam.position.set(P.x - 8, 4 + P.y * .7, 12); cam.lookAt(P.x, P.y, 0); text = '起飛！再見了 3 號牢房';
+  } else if (t < 12) {
+    P.set(40 + 45 * k(8, 12), 12.2 + Math.sin(t * 2) * .25, 0); planeGroup.rotation.z = 0;
+    cam.position.set(P.x + 2, P.y + 1, 7); cam.lookAt(P.x, P.y, 0); text = '飛越大海中…「香港，我回來了！」';
+  } else {
+    const u = k(12, 16); P.set(85 + 40 * u, 12.2 - 11 * u, 0); planeGroup.rotation.z = u < 1 ? -.15 : 0;
+    walker.visible = t > 16; walker.position.set(125, 0, 1.5 + 2.5 * k(16, 17.5));
+    cam.position.set(P.x - 7, P.y + 4, 14); cam.lookAt(P.x + 1, P.y + 1.5, -3); text = 'Toyz 抵達香港！';
+  }
+  if (cap.textContent !== text) cap.textContent = text;
+  if (t > 18.5 && !trip.done) { trip.done = true; cap.remove(); $('end').innerHTML = trip.html; $('end').style.display = 'flex'; }
+}
+function endTrip() {
+  if (!trip) return;
+  scene.remove(trip.g); trip.cap.remove(); trip = null;
+  planeGroup.children.filter(o => o.userData.tmp).forEach(o => planeGroup.remove(o));
+  planeGroup.rotation.z = 0; arena.add(planeGroup); planeGroup.visible = false;
+  arena.visible = skyWorld.visible = true; $('dockWrap').style.display = 'flex';
+  view = homeView();
+}
+
+/* ===== 招式演出 ===== */
+const subEl = document.createElement('div'); subEl.id = 'sub'; document.body.appendChild(subEl);
+let subTimer, acts = [];
+let bubs = [];
+function bubble(g, text, ms = 3000) {
+  bubs = bubs.filter(b => b.g !== g || (b.el.remove(), false));
+  const el = document.createElement('div'); el.className = 'bub'; el.textContent = text; document.body.appendChild(el);
+  bubs.push({ g, el, end: performance.now() + ms + 500 });
+}
+function drawBubbles() {
+  const r = gl.domElement.getBoundingClientRect(), used = [];
+  bubs = bubs.filter(b => performance.now() < b.end || (b.el.remove(), false));
+  for (const b of bubs) {
+    const v = b.g.getWorldPosition(new THREE.Vector3()); v.y += 3.3; v.project(cam);
+    const w = b.el.offsetWidth, h = b.el.offsetHeight;
+    let x = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, r.left + (v.x + 1) / 2 * r.width));
+    let y = Math.max(h + 8, Math.min(innerHeight - 90, r.top + (1 - v.y) / 2 * r.height));
+    for (const u of used) if (Math.abs(x - u.x) < (w + u.w) / 2 && y > u.y - u.h - 20 && y - h - 20 < u.y) y = u.y + h + 22;
+    used.push({ x, y, w, h }); b.el.style.left = x + 'px'; b.el.style.top = y + 'px';
+  }
+}
+function line(text, ms = 3000) {
+  const q = text.includes('「') ? text.slice(text.indexOf('「') + 1, text.lastIndexOf('」')) : text;
+  if (text.startsWith('「')) { clearTimeout(subTimer); subEl.innerHTML = `<span>${q}</span>`; subEl.style.display = 'block'; subTimer = setTimeout(() => subEl.style.display = 'none', ms + 500); }
+  else bubble(text.startsWith('超哥') ? chaoGroup : text.startsWith('統神') ? tongGroup : toyzGroup, q, ms);
+}
+function act(dur, update, end) { acts.push({ t: 0, dur, update, end }); }
+function clearActs() {
+  fxs.forEach(f => arena.remove(f.o)); fxs = [];
+  acts.forEach(a => a.end && a.end()); acts = []; subEl.style.display = 'none'; bubs.forEach(b => b.el.remove()); bubs = [];
+  tongGroup.position.copy(tongHome); tongGroup.quaternion.copy(tongQ);
+}
+const ball = (r, c, x, y, z, p) => mesh(new THREE.SphereGeometry(r, 10, 10), new THREE.MeshBasicMaterial({ color: c }), x, y, z, p);
+function cryAct() {
+  line('Toyz：「嗚嗚嗚……亞洲統神對不起！」', 3800);
+  let drop = 0;
+  act(3.8, (t, d) => {
+    if (t < 1.2) return;
+    const k = Math.min(1, t / 1.4);
+    toyzGroup.position.set(0, 0, toyzHome.z - 3 * k); toyzGroup.rotation.set(t > 1.5 ? .75 * Math.abs(Math.sin((t - 1.5) * 2.5)) : 0, 0, 0);
+    if ((drop -= d) < 0) { drop = .2; for (const x of [-.3, .3]) burst(toyzGroup.position.x + x, 2.7, toyzGroup.position.z + .3, '#39b7ff', 5, 2); }
+  }, () => { toyzGroup.position.copy(toyzHome); toyzGroup.rotation.set(0, 0, 0); });
+}
+function proposeAct() {
+  const w = new THREE.Group(); w.visible = false; arena.add(w);
+  mesh(Box(1.6, .04, 6), mat('#ffffff'), 0, .02, 3.6, w);
+  mesh(new THREE.TorusGeometry(2.2, .18, 8, 24, Math.PI), mat('#ff9ec4'), 0, 1.2, 2.4, w);
+  for (let i = 0; i < 24; i++) ball(.22, i % 2 ? '#ff6fa5' : '#ffffff', Math.cos(i / 23 * Math.PI) * 2.2, 1.2 + Math.sin(i / 23 * Math.PI) * 2.2, 2.4, w);
+  const ring = new THREE.Group(); w.add(ring);
+  mesh(new THREE.TorusGeometry(.3, .07, 10, 24), mat('#ffd040', { metalness: .9 }), 0, 0, 0, ring); ball(.15, '#c8f6ff', 0, .36, 0, ring);
+  bubble(toyzGroup, '讓你看看黨的力量！', 4000);
+  let said = false;
+  act(12, t => {
+    if (t < 5.5) return;
+    w.visible = true; scene.background.set('#ffc9dd'); scene.fog.color.set('#ffc9dd'); view = { a: 0, p: .9, r: 10 };
+    const u = Math.min(1, (t - 5.5) / 2);
+    tongGroup.position.lerpVectors(tongHome, V(0, u === 1 ? -.55 : 0, 3.6), u); tongGroup.rotation.set(u === 1 ? .2 : 0, 0, 0);
+    ring.position.set(.9, 1.5, 4.5); ring.rotation.y = t * 3;
+    cam.position.copy(arena.position).add(V(0, 3.6, 10.5)); cam.lookAt(arena.position.x, arena.position.y + 1.8, arena.position.z + 3);
+    if (u === 1 && !said) { said = true; bubble(tongGroup, '我願意一生一世愛你、呵護妳，嫁給我！', 4500); }
+  }, () => { arena.remove(w); tongBack(); view = homeView(); clearStorm(); stormy = false; });
+}
+function boxerAct() {
+  kit(8.5);
+  const mics = new THREE.Group(); arena.add(mics);
+  [[-1, 0, '#e02828'], [1, 0, '#1976d2'], [0, .9, '#2e9e4f']].forEach(([x, z, c]) => {
+    const m = new THREE.Group(); m.position.set(x, 0, z); mics.add(m);
+    mesh(new THREE.CylinderGeometry(.05, .05, 4, 8), mat('#999999'), 0, 5.9, 0, m); mesh(Box(.5, .42, .5), mat(c), 0, 3.9, 0, m);
+    mesh(new THREE.CylinderGeometry(.14, .14, .3, 10), mat('#222'), 0, 3.55, 0, m); ball(.3, '#3a3a3a', 0, 3.25, 0, m);
+  });
+  line('統神：「媽的你們主辦單位怎麼辦的啊！怎麼請一個販毒的來頒獎！」', 3800);
+  let n = -1;
+  act(8.5, t => {
+    mics.position.set(toyzGroup.position.x, Math.max(0, 1 - t) * 4, toyzGroup.position.z);
+    if (t < 4) return;
+    const u = (t - 4) / 1.3, i = Math.floor(u);
+    toyzGroup.position.set(0, 0, toyzHome.z - 2.2); toyzGroup.rotation.set(i < 3 ? Math.sin((u - i) * Math.PI) * 1.35 : 0, 0, 0);
+    if (i < 3 && i !== n) { n = i; bubble(toyzGroup, `雪碧姊～～不要告我啦～～姊～～（鞠躬 ${i + 1}）`, 1300); }
+    cam.position.copy(arena.position).add(V(6.5, 3.5, toyzHome.z - 1)); cam.lookAt(arena.position.x, arena.position.y + 1.8, arena.position.z + toyzHome.z - 2);
+  }, () => { arena.remove(mics); toyzGroup.position.copy(toyzHome); toyzGroup.rotation.set(0, 0, 0); });
+}
+const fire = new THREE.Group(); fire.visible = false; arena.add(fire);
+for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2; mesh(new THREE.ConeGeometry(.7, 3, 7), new THREE.MeshBasicMaterial({ color: i % 2 ? '#ff5a00' : '#ffc400', transparent: true, opacity: .85 }), Math.cos(a) * 8.6, .6, Math.sin(a) * 8.6, fire); }
+function punchStep(t, d) {
+  const c = chaoAnim; busy = true;
+  if (t < 2.4) {
+    chaoGroup.position.x = -7 + Math.min(1, t) * 5.4;
+    if (!c.said) { c.said = true; line('超哥：「吱吱　吱吱　吱吱　吱吱　超派！」', 2500); }
+  } else if (t < 6.5) {
+    if (!c.hit) {
+      c.hit = true; burst(0, 2.2, -2.8, '#ff4433', 50, 7); shake = 1; flash('#ff220055', 260);
+      c.v = new THREE.Group(); arena.add(c.v);
+      mesh(new THREE.ConeGeometry(4.5, 6, 16), mat('#4a3228'), 0, 2, -11, c.v);
+      c.lava = mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: '#d10f0f' }), 0, .04, -1, c.v); c.lava.rotation.x = -Math.PI / 2;
+    }
+    chaoGroup.position.x = -1.3; toyzGroup.rotation.z = (t - 2.4) * 7; toyzGroup.position.y = Math.max(0, Math.sin((t - 2.4) * 2) * 2);
+    c.lava.scale.setScalar(Math.min(5.8, .2 + (t - 2.4) * 2)); shake = Math.max(shake, .25);
+    if ((c.e = (c.e || 0) - d) < 0) { c.e = .18; burst(0, 5.2, -11, '#ff1a0a', 16, 9); burst((R() - .5) * 8, .3, (R() - .5) * 8, '#d10f0f', 5, 3); }
+  } else if (t < 10) {
+    if (!c.h) {
+      c.h = true; arena.remove(c.v); c.v = null; chaoGroup.visible = false;
+      toyzGroup.rotation.set(0, 0, Math.PI / 2); toyzGroup.position.set(0, .5, toyzHome.z);
+      ambGroup.visible = true; playSiren();
+    }
+    const u = t - 6.5;
+    ambGroup.position.set(u < 1.2 ? -13 + u / 1.2 * 13 : u < 1.8 ? 0 : (u - 1.8) * 10, 0, toyzHome.z);
+    if (u > 1.4) toyzGroup.visible = false;
+    cam.position.set(arena.position.x, arena.position.y + 5, arena.position.z + 8); cam.lookAt(arena.position.x, arena.position.y + 1.5, arena.position.z - 2.5);
+  } else if (t < 15.5) {
+    if (!c.press) {
+      c.press = true; ambGroup.visible = false; table.visible = toyzGroup.visible = tongGroup.visible = shinoGroup.visible = false;
+      c.v = pressRoom(); arena.add(c.v);
+      chaoGroup.visible = true; chaoGroup.position.set(0, 0, 0); chaoGroup.rotation.set(0, 0, 0);
+      line('「如果再來一次，我還是會選擇揍他。」', 4500);
+    }
+    if (R() < .07) flash('#ffffffbb', 70);
+    cam.position.set(arena.position.x, arena.position.y + 3.6, arena.position.z + 8.5); cam.lookAt(arena.position.x, arena.position.y + 2.6, arena.position.z);
+  } else { endPunch(); finishGame(pCol()); }
+}
+function pressRoom() {
+  const g = new THREE.Group();
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512;
+  const x = cv.getContext('2d'); x.fillStyle = '#14306b'; x.fillRect(0, 0, 1024, 512); x.textAlign = 'center';
+  x.fillStyle = '#fff'; x.font = '900 92px "Microsoft JhengHei", sans-serif'; x.fillText('超哥記者會', 512, 110);
+  x.fillStyle = '#5c7cc4'; x.font = '700 36px sans-serif';
+  for (let y = 190; y < 500; y += 80) for (let i = 100; i < 1024; i += 200) x.fillText('超派鐵拳', i, y);
+  mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }), 0, 3, -2, g);
+  mesh(Box(2.6, 1.6, .7), mat('#5a3418'), 0, .8, .9, g);
+  [['-.6', '#e02828'], ['0', '#1976d2'], ['.6', '#2e9e4f']].forEach(([px, col]) => {
+    mesh(new THREE.CylinderGeometry(.04, .04, .5, 6), mat('#222'), +px, 1.85, 1, g); mesh(Box(.3, .26, .3), mat(col), +px, 2.1, 1, g);
+  });
+  for (const px of [-3.6, -2.4, 2.4, 3.6]) {
+    mesh(Box(.7, 1, .5), mat('#20242c'), px, .9, 3.2, g); mesh(new THREE.SphereGeometry(.28, 10, 10), mat('#2a1c14'), px, 1.7, 3.2, g);
+    mesh(Box(.5, .35, .4), mat('#0b0b0d'), px * .93, 1.85, 2.85, g);
+  }
+  return g;
+}
+function endPunch() {
+  if (!chaoAnim) return;
+  if (chaoAnim.v) arena.remove(chaoAnim.v);
+  chaoGroup.position.set(-7, 0, -2.8); shinoGroup.visible = shinoTurns > 0;
+  chaoAnim = null; chaoGroup.visible = ambGroup.visible = false; table.visible = toyzGroup.visible = tongGroup.visible = true;
+  toyzGroup.position.copy(toyzHome); toyzGroup.rotation.set(0, 0, 0);
+}
+let onFire = false;
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const guanGroup = new THREE.Group(); guanGroup.visible = false; arena.add(guanGroup);
+mesh(Box(1.45, 1.4, .7), mat('#c98e66'), 0, 1.6, 0, guanGroup);
+for (const [x, y, w, h] of [[-.45, 1.95, .45, .5], [.45, 1.95, .45, .5], [0, 1.3, .7, .35]]) mesh(Box(w, h, .04), mat('#1d5a5c'), x, y, .37, guanGroup);
+for (const x of [-.92, .92]) { mesh(Box(.34, 1.25, .36), mat('#c98e66'), x, 1.6, 0, guanGroup); mesh(Box(.36, .5, .38), mat('#1d5a5c'), x, 1.9, 0, guanGroup); }
+for (const x of [-.33, .33]) mesh(Box(.45, .9, .45), mat('#151515'), x, .45, 0, guanGroup);
+mesh(new THREE.CircleGeometry(.52, 24), faceMats.guan, 0, 2.82, .38, guanGroup); makeTag('館長', guanGroup, 3.55, '#ffd040');
+
+// 柯文哲（白袍、藍白配色、眼鏡風格）
+const kpGroup = new THREE.Group(); kpGroup.visible = false; arena.add(kpGroup);
+{
+  mesh(Box(1.05, 1.45, 0.58), mat('#f2f5fa'), 0, 1.5, 0, kpGroup); // 白袍
+  mesh(Box(0.32, 0.9, 0.04), mat('#1d6fa5'), 0, 1.55, 0.3, kpGroup); // 藍白領襯
+  for (const d of [-0.68, 0.68]) mesh(Box(0.28, 1.1, 0.3), mat('#f2f5fa'), d, 1.5, 0, kpGroup);
+  for (const d of [-0.28, 0.28]) mesh(Box(0.32, 0.85, 0.34), mat('#1b2638'), d, 0.44, 0, kpGroup);
+  const head = new THREE.Group(); head.position.set(0, 2.65, 0.1); kpGroup.add(head);
+  mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 24), mat('#4fd2ff', { metalness: .6 }), 0, 0, 0.12, head);
+  mesh(new THREE.CircleGeometry(0.48, 28), faceMats.kp, 0, 0, 0.15, head);
+  makeTag('柯文哲', kpGroup, 3.55, '#66ddff');
+}
+
+const blade = new THREE.Group(); blade.visible = false; blade.position.set(.7, 1.7, .2); blade.rotation.x = .9; toyzGroup.add(blade);
+mesh(Box(.14, 2.6, .05), mat('#e8f4ff', { metalness: .9, roughness: .15, emissive: '#3a6a8a' }), 0, 1.5, 0, blade); mesh(Box(.6, .1, .14), mat('#f0b648'), 0, .2, 0, blade); mesh(Box(.13, .45, .13), mat('#2a1a10'), 0, 0, 0, blade);
+let fxs = [];
+const glow = (color, o = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+function addFx(o, life, update) { arena.add(o); fxs.push({ o, t: 0, life, update }); }
+function slash(x, y, z) {
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const roll = R() * 6.28;
+  [['#ffffff', .16, 2.6], ['#66e0ff', .34, 2.45], ['#ff2030', .14, 2.1]].forEach(([c, w, r]) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(r - w, r, 48, 1, 0, Math.PI * .8), glow(c)); m.material.depthTest = false; g.add(m);
+  });
+  addFx(g, .45, k => { g.lookAt(cam.position); g.rotateZ(roll + k * 2.2); g.scale.setScalar(.5 + k * 1.1); g.children.forEach(m => m.material.opacity = 1 - k); });
+}
+function shock(x, y, z, color, size = 9) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 64), glow(color)); m.position.set(x, y, z); m.rotation.x = -Math.PI / 2;
+  addFx(m, .7, k => { m.scale.setScalar(.2 + k * size); m.material.opacity = 1 - k; });
+}
+function blast(x, y, z) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), glow('#ff8a1e')); m.position.set(x, y, z);
+  addFx(m, .6, k => { m.scale.setScalar(.3 + k * 3.2); m.material.opacity = 1 - k; });
+  burst(x, y, z, '#ffd24c', 24, 9); shock(x, y, z, '#ff5a1e', 5);
+}
+function bolt(x, z) {
+  const g = new THREE.Group(), up = new THREE.Vector3(0, 1, 0);
+  let a = new THREE.Vector3(x + R() * 4 - 2, 15, z + R() * 2 - 1);
+  for (let i = 1; i <= 9; i++) {
+    const k = i / 9, b = new THREE.Vector3(x + (i < 9 ? R() * 1.8 - .9 : 0), 15 * (1 - k), z + (i < 9 ? R() * 1.2 - .6 : 0));
+    const dir = b.clone().sub(a), len = dir.length();
+    for (const [r, c, o] of [[.05, '#ffffff', 1], [.18, '#4aa8ff', .55]]) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 5), glow(c, o));
+      m.position.copy(a).addScaledVector(dir, .5); m.quaternion.setFromUnitVectors(up, dir.clone().normalize()); g.add(m);
+    }
+    a = b;
+  }
+  addFx(g, .28, k => g.children.forEach((m, i) => m.material.opacity = (i % 2 ? .55 : 1) * (k > .3 && k < .5 ? .15 : 1 - k)));
+  shock(x, .15, z, '#8fd0ff', 3);
+}
+let bf = null;
+function battlefield() {
+  const g = new THREE.Group();
+  mesh(new THREE.CylinderGeometry(90, 90, .5, 48), mat('#2a1a14', { roughness: 1 }), 0, -1.4, 0, g);
+  const fires = [], smoke = [];
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.399, r = 11 + (i % 7) * 4, x = Math.cos(a) * r, z = Math.sin(a) * r * .9 - 6;
+    if (z > 5 && Math.abs(x) < 9) continue;
+    const wreck = mesh(Box(1 + R() * 2, 1 + R() * 5, 1 + R() * 2), mat('#17100e'), x, .3, z, g); wreck.rotation.set(R() * .4 - .2, R() * 3, R() * .5 - .25);
+    if (i % 2) for (const [c, sc] of [['#ff3b00', 1], ['#ffc400', .6]]) { const fl = mesh(new THREE.ConeGeometry(.9 * sc, 3.4 * sc, 7), glow(c, .85), x + .8, 1.6 * sc - 1, z + .8, g); fires.push(fl); }
+    if (i % 4 === 1) for (let j = 0; j < 4; j++) smoke.push(mesh(new THREE.SphereGeometry(1.1 + j * .4, 8, 8), new THREE.MeshBasicMaterial({ color: '#1b1412', transparent: true, opacity: .55 }), x, 3 + j * 3, z, g));
+    if (i % 3 === 0) { const px = x * .85, pz = z * .85; mesh(new THREE.CylinderGeometry(.07, .07, 5, 6), mat('#4a3020'), px, 1.4, pz, g).rotation.z = R() * .5 - .25; mesh(Box(1.8, 1.1, .05), mat('#b3121b'), px + .9, 3.3, pz, g); }
+  }
+  const pos = new Float32Array(900); for (let i = 0; i < 900; i += 3) { pos[i] = R() * 40 - 20; pos[i + 1] = R() * 16 - 1; pos[i + 2] = R() * 30 - 18; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffa033', size: .16 })));
+  const lamp = new THREE.PointLight('#ff5a1e', 2.2, 45); lamp.position.set(0, 7, -5); g.add(lamp);
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256; const c = cv.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, 256);
+  [[0, '#12040a'], [.35, '#5a0c0c'], [.6, '#e0560f'], [.75, '#3a0d08'], [1, '#100504']].forEach(a => gr.addColorStop(...a)); c.fillStyle = gr; c.fillRect(0, 0, 4, 256);
+  g.userData.sky = new THREE.CanvasTexture(cv); g.userData.live = { fires, smoke, geo, next: 0 };
+  return g;
+}
+function bfStep(t, d) {
+  const l = bf.userData.live, p = l.geo.attributes.position.array;
+  scene.background = bf.userData.sky; scene.fog.color.set('#4a1408'); scene.fog.density = .012; hemi.color.set('#ffb08a'); hemi.intensity = .75;
+  l.fires.forEach((f, i) => f.scale.set(1, 1 + Math.sin(t * 14 + i) * .35, 1));
+  l.smoke.forEach((m, i) => { m.position.y += d * 1.4; if (m.position.y > 16) m.position.y = 2; });
+  for (let i = 1; i < p.length; i += 3) { p[i] += d * 3; if (p[i] > 15) p[i] = -1; }
+  l.geo.attributes.position.needsUpdate = true;
+  if (t > l.next) { l.next = t + .28; blast(R() * 30 - 15, R() * 3, -9 - R() * 8); se(60 + R() * 40, .4, 'sawtooth', .12, 25); }
+}
+function bfOff() {
+  if (!bf) return;
+  arena.remove(bf); bf = null; skyWorld.visible = true; clearStorm();
+}
+
+// 照片永遠面向鏡頭
+{
+  const faces = Object.values(faceMats), direct = [mingGroup, guanGroup, ...titans];
+  arena.traverse(o => {
+    if (!o.isMesh || !faces.includes(o.material)) return;
+    if (direct.includes(o.parent)) o.userData.bill = { x: o.position.x, y: o.position.y, d: o.position.z };
+    else o.parent.userData.bill = { head: 1 };
+  });
+}
+const camW = new THREE.Vector3(), dirW = new THREE.Vector3();
+function faceCamera() {
+  scene.updateMatrixWorld();
+  cam.getWorldPosition(camW);
+  scene.traverseVisible(o => {
+    const b = o.userData.bill; if (!b) return;
+    if (!b.head) {
+      o.parent.worldToLocal(dirW.copy(camW));
+      dirW.x -= b.x; dirW.y -= b.y;
+      dirW.normalize().multiplyScalar(b.d);
+      o.position.set(b.x + dirW.x, b.y + dirW.y, dirW.z);
+    }
+    o.updateWorldMatrix(true, false);
+    o.lookAt(camW);
+  });
+}
+
+const stars = new THREE.Group(); stars.visible = false; arena.add(stars);
+for (let i = 0; i < 160; i++) { const a = R() * 6.28, r = 9 + R() * 22; ball(.07 + R() * .12, i % 4 ? '#ffffff' : '#9b7bff', Math.cos(a) * r, -8 + R() * 26, Math.sin(a) * r, stars); }
+let domTurns = 0, handTurns = 0, warOn = false, posed = false, emote = null;
+let fists = null;
+function kit(sec) {
+  if (fists) return;
+  const off = tongGroup.children.filter(o => (o.isMesh && o.position.y > .8 && o.position.y < 2.1) || o === tongArm); off.forEach(o => o.visible = false);
+  const k = new THREE.Group(); tongGroup.add(k); const sk = mat('#e2ad88'), r = mat('#e01818');
+  mesh(Box(1.2, 1.4, .72), sk, 0, 1.75, 0, k); for (const x of [-.3, .3]) mesh(Box(.5, .08, .05), mat('#b07555'), x, 1.95, .38, k);
+  mesh(Box(1.25, .55, .8), r, 0, .95, 0, k); mesh(Box(1.3, .14, .84), mat('#ffd040'), 0, 1.23, 0, k); mesh(Box(1.2, .2, .9), r, 0, 3.3, .05, k);
+  fists = [-.85, .85].map(x => { const a = new THREE.Group(); a.position.set(x, 2.1, 0); k.add(a); mesh(Box(.3, .3, 1), sk, 0, 0, .5, a); ball(.42, '#e01818', 0, 0, 1.15, a); return a; });
+  act(sec, t => fists.forEach((a, i) => a.position.z = Math.max(0, Math.sin(t * 8 + i * 3.14)) * .8), () => { tongGroup.remove(k); off.forEach(o => o.visible = true); fists = null; });
+}
+const tongBack = () => { tongGroup.position.copy(tongHome); tongGroup.quaternion.copy(tongQ); };
+function punchAt(to, delay, head) {
+  let hit = false;
+  act(delay + 2, t => {
+    const u = t - delay; if (u < 0) return;
+    tongGroup.position.lerpVectors(tongHome, to, Math.min(1, u / .8, (2 - u) * 2)); tongGroup.lookAt(arena.position.x + to.x + 1.5, arena.position.y, arena.position.z + to.z);
+    if (head) { cam.position.copy(arena.position).add(V(to.x + .8, 3.6, to.z + 5.5)); cam.lookAt(arena.position.x + to.x + .8, arena.position.y + 2.3, arena.position.z + to.z); }
+    if (u > .9 && !hit) { hit = true; burst(to.x + 1.2, head ? 2.7 : 1.8, to.z, '#e00000', 45, 5); shake = 1; flash('#ff000055', 200); if (head) bubble(toyzGroup, '爆頭！噗——！', 1500); }
+    if (head && hit) toyzGroup.rotation.z = -Math.max(0, Math.sin((u - .9) * 4)) * .7;
+  }, () => { tongBack(); if (head) toyzGroup.rotation.z = 0; });
+}
+function domain() {
+  if (domTurns > 0) return;
+  domTurns = 3; shinoTurns = 5;
+  popBanner('領域展開<br><small>無量空處<br>（Toyz 棋藝增加 5 回合・鎖定技能 3 回合）</small>', 2000);
+  bubble(toyzGroup, '領域展開！無量空處！', 3000); se(520, 1, 'sine', .15, 90); updateLocks();
+}
+function war() {
+  clearActs(); endPunch(); if (fearTurns) endFear();
+  S.over = true; gen++; warOn = true; gazeTurns = domTurns = handTurns = 0; updateLocks(); shinoGroup.visible = chaoGroup.visible = false;
+  const w = new THREE.Group(); arena.add(w);
+  const eater = titans[0].clone(); eater.visible = true; eater.position.set(10, -5, -8); eater.rotation.set(0, -.5, 0); eater.scale.setScalar(1.3); w.add(eater);
+  const bottle = new THREE.Group(); bottle.position.set(12.8, 2, -7); bottle.visible = false; w.add(bottle);
+  mesh(new THREE.CylinderGeometry(.6, .6, 2, 16), mat('#f3efe2'), 0, 0, 0, bottle); mesh(new THREE.CylinderGeometry(.2, .2, .8, 10), mat('#c01818'), 0, 1.4, 0, bottle); makeTag('金門高粱 58°', bottle, 2.3, '#ffd040');
+  const spray = mesh(new THREE.ConeGeometry(2.2, 5, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#ffc21a', transparent: true, opacity: .7, side: THREE.DoubleSide }), 10.7, 6, -5.6, w);
+  spray.rotation.x = 2.3; spray.visible = false;
+  const armsOff = guanGroup.children.filter(o => o.isMesh && Math.abs(o.position.x) > .9); armsOff.forEach(o => o.visible = false);
+  const gArms = [-.95, .95].map(x => { const a = new THREE.Group(); a.position.set(x, 2.2, 0); guanGroup.add(a); mesh(Box(.34, 1.3, .36), mat('#c98e66'), 0, -.55, 0, a); return a; });
+  const gun = new THREE.Group(); gun.position.set(.8, 2.1, .2); gun.visible = false; tongGroup.add(gun);
+  mesh(Box(.3, .3, 1), mat('#e2ad88'), 0, 0, .4, gun); mesh(Box(.4, .5, 1.5), mat('#19c26b'), 0, .1, 1.4, gun); mesh(Box(.3, .7, .3), mat('#111'), 0, -.3, 1, gun);
+  ball(.38, '#e00000', 0, .6, 1.2, gun); mesh(Box(.24, .24, .5), mat('#ff8a00'), 0, .15, 2.35, gun);
+  const drops = Array.from({ length: 14 }, () => { const b = ball(.17, '#e00000', 0, -20, 0, w); b.visible = false; return b; });
+  const pool = mesh(new THREE.CircleGeometry(1, 30), new THREE.MeshBasicMaterial({ color: '#c00000' }), 2.4, .05, -2.6, w); pool.rotation.x = -Math.PI / 2; pool.scale.setScalar(.01);
+  guanGroup.visible = true; const done = {};
+  const at1 = (t, k, s, fn) => { if (t >= s && !done[k]) { done[k] = 1; fn(); } };
+  const look = (x, y, z, tx, ty, tz) => { cam.position.copy(arena.position).add(V(x, y, z)); cam.lookAt(arena.position.x + tx, arena.position.y + ty, arena.position.z + tz); };
+  let shot = -9, zap = 0;
+  popBanner('發動電傷技能', 1500, 'top');
+  act(17, t => {
+    rainLines.visible = true;
+    if (t > zap) {
+      zap = t + .45 + R() * .4;
+      const p = R() < .5 ? (R() < .5 ? toyzGroup : tongGroup).position : V(R() * 18 - 6, 0, R() * 8 - 8);
+      bolt(p.x, p.z); if (R() < .6) bolt(R() * 20 - 8, -9 - R() * 4);
+      playThunder(); flash('#cfe4ffcc', 110); shake = Math.max(shake, .7);
+    }
+    if (t < 8.5) guanGroup.position.set(Math.max(1.5, 8 - t * 5), 0, -2.7);
+    at1(t, 'a', 1, () => bubble(guanGroup, '幹林娘青鳥！', 1800));
+    gArms.forEach(a => a.rotation.x = t > 2 && t < 3.6 ? -Math.min(2.9, (t - 2) * 4) : t >= 3.6 && t < 4.4 ? -1.2 : 0);
+    if (t > 2.4 && t < 3.6) { toyzGroup.position.set(.8, 3, -2.7); toyzGroup.rotation.z = 1.5; }
+    else if (t >= 3.6 && t < 5.4) { const u = (t - 3.6) / 1.8; toyzGroup.position.lerpVectors(V(.8, 3, -2.7), V(10.6, 3, -6), u); toyzGroup.position.y += Math.sin(u * Math.PI) * 3; toyzGroup.rotation.z = u * 12; }
+    if (t > 4 && t < 8) look(6, 6, 4, 10.5, 2.5, -7);
+    if (t >= 5.4) toyzGroup.visible = false;
+    at1(t, 'b', 5.4, () => { popBanner('噴！高！粱！', 1600); bottle.visible = spray.visible = true; shake = 1; });
+    if (t > 5.4 && t < 8) { spray.scale.set(1 + Math.sin(t * 30) * .15, Math.min(1.3, (t - 5.4) * 2), 1); bottle.rotation.z = t * 5; burst(10.5, 4.5, -6, R() < .5 ? '#ffc21a' : '#fff3a0', 14, 10); }
+    else spray.visible = false;
+    if (t > 8 && t < 9.2) { const u = (t - 8) / 1.2; tongGroup.position.set(-1.6, Math.sin(u * Math.PI) * 2.5, -2.7); tongGroup.rotation.set(u * Math.PI * 2, 0, 0); }
+    if (t >= 9.2 && t < 13) {
+      tongGroup.position.set(-1.6, 0, -2.7); tongGroup.rotation.set(0, Math.PI / 2, 0); guanGroup.position.set(2.4, 0, -2.7); guanGroup.rotation.y = -.5;
+      gun.visible = true; gun.rotation.x = Math.max(0, 1.5 - (t - 9.2) * 2) - Math.max(0, .5 - (t - shot) * 2);
+      look(.5, 4.2, 4.8, .5, 1.9, -2.7);
+    }
+    [10.2, 11, 11.8].forEach((s, i) => at1(t, 's' + i, s, () => { shot = t; se(70, .25, 'square', .3, 40); flash('#ffffffcc', 90); shake = .8; bubble(tongGroup, `砰！第 ${i + 1} 槍`, 700);
+      ball(.3 + R() * .15, '#e00000', (i - 1) * .4, 1.3 + i * .4, .45, guanGroup).userData.stain = true; }));
+    drops.forEach((b, i) => { const u = (t - shot) * 3 - i * .05; b.visible = u > 0 && u < 1; b.position.set(.8 + 1.6 * u, 2.25 + Math.sin(u * 3.14) * .2, -3.5 + .8 * u); if (u > .95 && u < 1) burst(2.4, 2, -2.3, '#e00000', 5, 4); });
+    if (t > 10.3) pool.scale.setScalar(Math.min(1.8, (t - 10.3) * .8));
+    at1(t, 'd', 12.3, () => bubble(guanGroup, '死青鳥！', 1500));
+    if (t > 12.3 && t < 13) guanGroup.rotation.x = -(t - 12.3) * 2;
+    if (t >= 13) {
+      at1(t, 'e', 13, () => {
+        table.visible = tongGroup.visible = guanGroup.visible = false; ambGroup.visible = true; playSiren();
+        mesh(new THREE.CircleGeometry(.6, 24), faceMats.guan, -1, 1.9, 1.03, ambGroup).userData.stain = true;
+        line('「館長被送到中國急救！」', 4000);
+      });
+      const u = Math.min(1, (t - 13) / 3.8);
+      const x = -12 + u * 36;
+      ambGroup.position.set(x, 0, 5);
+      look(0, 3.8, 16, 0, 1.8, 5);
+    }
+  }, () => {
+    rainLines.visible = false; arena.remove(w); tongGroup.remove(gun); gArms.forEach(a => guanGroup.remove(a)); armsOff.forEach(o => o.visible = true);
+    for (const g of [guanGroup, ambGroup]) g.children.filter(o => o.userData.stain).forEach(o => g.remove(o));
+    table.visible = tongGroup.visible = toyzGroup.visible = true; tongBack(); guanGroup.visible = ambGroup.visible = false; guanGroup.rotation.set(0, 0, 0); ambGroup.position.set(0, 0, 0);
+    toyzGroup.position.copy(toyzHome); toyzGroup.rotation.set(0, 0, 0);
+    if (done.e) { $('end').innerHTML = '<h2>平局</h2><p>館長被送到中國急救</p><button onclick="resetGame()">再來一局</button>'; $('end').style.display = 'flex'; }
+    warOn = false;
+  });
+}
+function laiWin() {
+  clearActs(); endPunch(); if (fearTurns) endFear();
+  S.over = true; gen++; gazeTurns = domTurns = handTurns = 0; updateLocks(); clearStorm();
+  crackOverlay.visible = false;
+
+  // 準備破碎的擂台碎片（若玩家有上傳地面圖片，碎片會一起套用該貼圖）
+  const shardsGroup = new THREE.Group();
+  shardsGroup.visible = false;
+  arena.add(shardsGroup);
+  const shardMat = arenaBase.material.clone();
+  const shards = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const s = mesh(Box(3.6, 0.85, 3.6), shardMat, Math.cos(a) * 2.4, -0.45, Math.sin(a) * 2.4, shardsGroup);
+    s.userData = { dirX: Math.cos(a), dirZ: Math.sin(a), rotSign: i % 2 ? 1 : -1 };
+    shards.push(s);
+  }
+
+  // 準備柯文哲決鬥的無垢巨人
+  const duelTitan = titans[0].clone();
+  duelTitan.visible = false;
+  duelTitan.position.set(11, -2.5, -1.5);
+  duelTitan.rotation.set(0, -Math.PI / 2, 0);
+  duelTitan.scale.setScalar(0.85);
+  arena.add(duelTitan);
+
+  // 準備地球與慶祝角色（最後階段顯示）
+  const world = new THREE.Group(); world.visible = false; arena.add(world);
+  ball(6, '#1565c0', 0, -6, 0, world);
+  for (let i = 0; i < 40; i++) {
+    const a = i * 2.4, p = Math.acos(1 - 2 * (i + .5) / 40);
+    ball(1.1, '#3f9b4a', 5.2 * Math.sin(p) * Math.cos(a), -6 + 5.2 * Math.cos(p), 5.2 * Math.sin(p) * Math.sin(a), world);
+  }
+  const crew = [tongGroup, toyzGroup, shinoGroup, chaoGroup, mingGroup, guanGroup, kpGroup].map((g, i) => {
+    const c = g.clone(); c.visible = true; c.scale.setScalar(.62); c.rotation.set(0, 0, 0);
+    c.position.set((i - 3) * 1.15, -.4 - Math.abs(i - 3) * .22, 2);
+    world.add(c); return c;
+  });
+
+  kpGroup.visible = guanGroup.visible = chaoGroup.visible = true;
+  kpGroup.position.set(0, 0, 8.5);
+  guanGroup.position.set(7.5, 0, 0);
+  chaoGroup.position.set(-7.5, 0, 0);
+  kpGroup.lookAt(arena.position); guanGroup.lookAt(arena.position); chaoGroup.lookAt(arena.position);
+
+  let slammed = false, duelStarted = false, titanHit = false, victoryStarted = false, fwCount = 0;
+  let hidden = [];
+  const look = (x, y, z, tx, ty, tz) => { cam.position.copy(arena.position).add(V(x, y, z)); cam.lookAt(arena.position.x + tx, arena.position.y + ty, arena.position.z + tz); cam.position.x += (R() - .5) * shake * .6; cam.position.y += (R() - .5) * shake * .6; };
+  bf = battlefield(); arena.add(bf); skyWorld.visible = false;
+  flash('#ff3300cc', 300); shake = 1.2; blast(-6, 1, -5); blast(6, 1, -5);
+
+  popBanner('賴祥德我是不會屈服的！<br><small>發動技能：信仰之力</small>', 1500, 'top');
+
+  act(19, (t, d) => {
+    if (bf) bfStep(t, d);
+    // 階段 1：三人同時衝進擂台使出超派鐵拳
+    if (t < 2.2) {
+      const u = Math.min(1, t / 1.8);
+      kpGroup.position.set(0, Math.sin(u * Math.PI) * 1.8, 8.5 - u * 6.2);
+      guanGroup.position.set(7.5 - u * 5.2, Math.sin(u * Math.PI) * 1.8, 0);
+      chaoGroup.position.set(-7.5 + u * 5.2, Math.sin(u * Math.PI) * 1.8, 0);
+      look(0, 6, 13.5, 0, 1.5, 0);
+    }
+    // 階段 2：打碎擂台＋圖片裂開
+    else if (t < 5.5) {
+      if (!slammed) {
+        slammed = true;
+        popBanner('超派鐵拳！！', 1500, 'top');
+        crackOverlay.visible = true;
+        shardsGroup.visible = true;
+        arenaBase.visible = false;
+        burst(0, 0.6, 0, '#ff6622', 60, 8);
+        burst(0, 1.0, 0, '#8892a0', 40, 7);
+        shake = 1.4;
+        flash('#ffffffaa', 220);
+        se(65, 0.8, 'sawtooth', 0.35, 22);
+        shake = 2.4; ['#ffffff', '#ffd24c', '#ff3b00'].forEach((col, i) => shock(0, .4 + i * .5, 0, col, 9 + i * 4));
+        for (let i = 0; i < 8; i++) blast(Math.cos(i * .785) * 5, .8, Math.sin(i * .785) * 5);
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.4, 22, 24, 1, true), glow('#ffb020', .9)); pillar.position.y = 9;
+        addFx(pillar, 1.4, k => { pillar.scale.set(1 + k, 1, 1 + k); pillar.material.opacity = .9 * (1 - k); });
+      }
+      const p = Math.min(1, (t - 2.2) / 1.6);
+      shards.forEach(s => {
+        s.position.set(s.userData.dirX * (2.4 + p * 1.9), -0.45 - p * 0.4, s.userData.dirZ * (2.4 + p * 1.9));
+        s.rotation.z = s.userData.rotSign * p * 0.28;
+        s.rotation.x = p * 0.18;
+      });
+      look(0, 7.2, 12.8, 0, 0.5, 0);
+    }
+    // 階段 3：柯文哲與無垢巨人展開決鬥，並打跑巨人
+    else if (t < 10.5) {
+      if (!duelStarted) {
+        duelStarted = true;
+        guanGroup.visible = chaoGroup.visible = false;
+        table.visible = toyzGroup.visible = tongGroup.visible = false;
+        duelTitan.visible = true;
+        kpGroup.position.set(-4.5, 0, -1.5);
+        kpGroup.rotation.set(0, Math.PI / 2, 0);
+        bubble(kpGroup, '讓你看看黨的力量！', 3500);
+      }
+      const dt = t - 5.5;
+      if (dt < 2.2) {
+        const u = dt / 2.2;
+        kpGroup.position.set(-4.5 + u * 6.5, Math.abs(Math.sin(u * Math.PI * 3)) * 2.2, -1.5);
+        duelTitan.position.set(11 - u * 6.5, -2.5, -1.5);
+      } else {
+        if (!titanHit) {
+          titanHit = true;
+          burst(3.5, 2.8, -1.5, '#66ddff', 45, 7);
+          burst(3.5, 3.2, -1.5, '#ffee44', 35, 8);
+          shake = 2; flash('#ffffffee', 180); blast(3.5, 2.5, -1.5); slash(3.5, 3, -1.5); shock(3.5, .2, -1.5, '#66ddff', 10);
+          se(95, 0.5, 'square', 0.28, 30);
+        }
+        const f = dt - 2.2;
+        duelTitan.position.set(4.5 + f * 7.5, -2.5 + Math.sin(f * 3) * 0.6, -1.5);
+        duelTitan.rotation.y = Math.PI / 2;
+        kpGroup.position.set(2.0, 0, -1.5);
+      }
+      look(1, 4.5, 13.5, 2.5, 2.2, -1.5);
+    }
+    // 階段 4：中華民國的勝利畫面
+    else {
+      if (!victoryStarted) {
+        victoryStarted = true; bfOff();
+        duelTitan.visible = false;
+        kpGroup.visible = false;
+        crackOverlay.visible = false;
+        shardsGroup.visible = false;
+        arenaBase.visible = true;
+        hidden = arena.children.filter(o => o.visible && o !== stars && o !== world);
+        hidden.forEach(o => o.visible = false);
+        world.visible = true;
+        popBanner('中華民國的勝利', 3500, 'top');
+      }
+      const vt = t - 10.5;
+      crew.forEach((c, i) => { c.rotation.y = Math.sin(vt * 4 + i) * .8; c.rotation.z = Math.sin(vt * 8 + i) * .2; });
+      if (vt > 2.5) {
+        const c = crew[0], u = Math.min(1, (vt - 2.5) / 3.5);
+        c.position.set(-3.45 * (1 - u), -1 + u * 6, 2);
+        c.scale.setScalar(.62 + u);
+        c.rotation.set(0, vt * 3, 0);
+        if (u === 1 && !c.userData.god) { c.userData.god = 1; bubble(c, '我是宇宙的神！', 3000); }
+      }
+      if (vt > fwCount * .45) {
+        fwCount++;
+        burst((R() - .5) * 12, 3 + R() * 5, -3, ['#ff3366', '#ffee33', '#33ddff', '#66ff88'][fwCount % 4], 45, 6);
+      }
+      look(0, 4, 13, 0, 2, 0);
+    }
+  }, () => {
+    bfOff(); [kpGroup, guanGroup, chaoGroup].forEach(g => g.rotation.set(0, 0, 0));
+    arena.remove(world); arena.remove(shardsGroup); arena.remove(duelTitan);
+    crackOverlay.visible = false;
+    arenaBase.visible = true;
+    table.visible = toyzGroup.visible = tongGroup.visible = true;
+    kpGroup.visible = guanGroup.visible = chaoGroup.visible = false;
+    hidden.forEach(o => o.visible = true);
+    if (victoryStarted) {
+      $('end').innerHTML = '<h2>中華民國的勝利</h2><button onclick="resetGame()">再來一局</button>';
+      $('end').style.display = 'flex';
+    }
+  });
+}
+$('btnDom').onclick = () => { if (!S.over && !fearTurns && !domTurns) domain(); };
+$('btnWar').onclick = () => { if (!S.over && !fearTurns && !domTurns && !chaoAnim && !titanAnim) war(); };
+$('btnLai').onclick = () => { if (!S.over && !fearTurns && !domTurns && !chaoAnim && !titanAnim) laiWin(); };
+
+function loop(ms) {
+  const d = Math.min(0.05, (ms - lastMs) / 1000); lastMs = ms;
+  requestAnimationFrame(loop);
+
+  flickLights.forEach(f => { f.pl.intensity = Math.sin(ms / 180 + f.ph) > 0.92 ? 0.15 : 0.75; });
+  inmates.forEach(m => { m.position.x = m.userData.bx + Math.sin(ms / 1500 + m.userData.ph) * 0.9; });
+  doorProg += ((doorOpen ? 1 : 0) - doorProg) * Math.min(1, d * 5);
+  toyzDoor.position.z = cellCenter.z - doorProg * 2.8;
+
+  clouds.forEach(c => { c.position.x += c.userData.sp * d; if (c.position.x > 65) c.position.x = -65; });
+  birds.forEach(b => { b.position.x += b.userData.sp * d; b.position.y += Math.sin(ms / 240 + b.userData.ph) * 0.04; if (b.position.x > 45) b.position.x = -45; });
+
+  if (stormy) {
+    const pos = rainGeo.attributes.position.array;
+    for (let i = 1; i < pos.length; i += 3) { pos[i] -= 28 * d; if (pos[i] < -4) pos[i] = 28; }
+    rainGeo.attributes.position.needsUpdate = true;
+    if (ms - lastThunder > 5200 + R() * 4000) { lastThunder = ms; playThunder(); flash('#ffffff55', 140); }
+  }
+
+  if (mode === 'roam') {
+    const sp = 7.5 * d, fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), rt = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    if (keys['KeyW'] || keys['ArrowUp']) playerPos.addScaledVector(fwd, sp);
+    if (keys['KeyS'] || keys['ArrowDown']) playerPos.addScaledVector(fwd, -sp);
+    if (keys['KeyA'] || keys['ArrowLeft']) playerPos.addScaledVector(rt, -sp);
+    if (keys['KeyD'] || keys['ArrowRight']) playerPos.addScaledVector(rt, sp);
+    playerPos.x = Math.max(-5.2, Math.min(doorOpen ? 13.5 : 5.2, playerPos.x));
+    playerPos.z = Math.max(-19, Math.min(19, playerPos.z));
+    cam.position.copy(playerPos);
+    cam.lookAt(playerPos.x - Math.sin(yaw) * Math.cos(pitch), playerPos.y + Math.sin(pitch), playerPos.z - Math.cos(yaw) * Math.cos(pitch));
+
+    const dDoor = playerPos.distanceTo(new THREE.Vector3(6.0, 2.1, cellCenter.z));
+    const dTable = playerPos.distanceTo(new THREE.Vector3(11.2, 2.1, cellCenter.z));
+    const act = $('roamAction');
+    if (dTable < 4.5 && doorOpen) { act.style.display = 'inline-flex'; act.textContent = '坐下並升空前往空中決鬥擂台 (E)'; }
+    else if (dDoor < 5.2) { act.style.display = 'inline-flex'; act.textContent = doorOpen ? '關閉 3 號牢房鐵門 (E)' : '打開 3 號牢房鐵門 (E)'; }
+    else act.style.display = 'none';
+  } else if (mode === 'rising') {
+    riseProg += d * 0.55;
+    arena.position.y = Math.min(16, riseProg * 16);
+    if (riseProg > 0.45) prisonGroup.visible = false;
+    cam.position.set(arena.position.x, arena.position.y + 4.4, arena.position.z + 4.8);
+    cam.lookAt(arena.position.x, arena.position.y + 1.4, arena.position.z - 0.5);
+    if (riseProg >= 1) enterPlayMode();
+  } else {
+    const h = Math.sin(view.p) * view.r;
+    cam.position.set(arena.position.x + Math.sin(view.a) * h, arena.position.y + 1.35 + Math.cos(view.p) * view.r, arena.position.z + Math.cos(view.a) * h);
+    cam.lookAt(arena.position.x, arena.position.y + (view.ly || 1.2), arena.position.z - 0.25);
+    if (shake > 0) { cam.position.x += (R() - .5) * shake * 0.35; cam.position.y += (R() - .5) * shake * 0.35; shake = Math.max(0, shake - d * 1.4); }
+  }
+
+  if (tongArmAnim > 0) {
+    tongArmAnim = Math.max(0, tongArmAnim - d * 1.6);
+    const p = Math.sin(tongArmAnim * Math.PI);
+    tongArm.scale.z = 1 + p * 1.9;
+    tongArm.rotation.x = 1.45 - p * 1.25;
+  } else { tongArm.scale.z = 1; tongArm.rotation.x = 1.45; }
+
+  if (handAnim.t < 1) {
+    handAnim.t += d / handAnim.dur; const t = Math.min(1, handAnim.t);
+    const e = t < 0.4 ? t / 0.4 : (t < 0.5 ? 1 : Math.max(0, 1 - (t - 0.5) / 0.5));
+    const s = handAnim.c === pCol() ? 1 : -1, hd = hands[handAnim.c];
+    hd.visible = t < 1; hd.rotation.y = s === 1 ? 0 : Math.PI;
+    hd.position.set(handAnim.x, 2.2 - 0.65 * e, handAnim.z + s * (2.6 - 2.35 * e));
+    hd.userData.st.visible = t < 0.48;
+  } else hands[1].visible = hands[2].visible = false;
+
+  if (godAnim) {
+    godAnim.t += d;
+    if (godAnim.t < 0.85) {
+      tongGroup.position.lerpVectors(tongHome, toyzHome, Math.sin(godAnim.t / 0.85 * Math.PI));
+      if (godAnim.t > 0.38 && !godAnim.hit) {
+        godAnim.hit = true; burst(0, 2.2, -2.8, '#ffcc33', 35, 6); shake = 0.8; flash('#ffffff66', 220);
+      }
+    } else { tongGroup.position.copy(tongHome); godAnim = null; }
+  }
+
+  blade.visible = false;
+  if (chaoAnim) { chaoAnim.t += d; punchStep(chaoAnim.t, d); }
+
+  if (titanAnim) {
+    titanAnim.t += d;
+    const idx = Math.floor(titanAnim.t * 1.1) % titans.length;
+    const target = titans[idx];
+    toyzGroup.position.lerp(new THREE.Vector3(target.position.x * 0.75, -1.2, target.position.z * 0.75), d * 4);
+    toyzGroup.rotation.y += d * 10;
+    blade.visible = true;
+    if (titanAnim.t > .5 && (titanAnim.cool = (titanAnim.cool || 0) - d) < 0 && titanAnim.t < 5.5) {
+      titanAnim.cool = .4; slash(target.position.x * .8, 2.2 + R() * 1.5, target.position.z * .8); burst(target.position.x * .8, 2.5, target.position.z * .8, '#d10f0f', 26, 7);
+      shake = .5; se(1400, .16, 'sawtooth', .16, 200);
+    }
+    titans.forEach((tg) => {
+      if (!tg.userData.cut) {
+        if (Math.hypot(tg.position.x, tg.position.z) > 5) { tg.position.x *= 1 - d * 0.08; tg.position.z *= 1 - d * 0.08; }
+        if (toyzGroup.position.distanceTo(tg.position) < 4.5 && titanAnim.t > 0.6) {
+          tg.userData.cut = true; burst(tg.position.x, tg.position.y + 4, tg.position.z, '#ff5544', 20, 5);
+        }
+      } else {
+        tg.userData.fall = Math.min(Math.PI / 2, tg.userData.fall + d * 2.5);
+        tg.quaternion.copy(tg.userData.q); tg.rotateX(-tg.userData.fall);
+      }
+    });
+  }
+
+  if (gazeTurns > 0 && !chaoAnim) chaoGroup.position.x += (-1.7 - chaoGroup.position.x) * d * 5;
+  if (fearTurns > 0) {
+    const t = ms / 1000, hue = (t * .25) % 1;
+    scene.background.setHSL(hue, .8, .09); scene.fog.color.copy(scene.background); hemi.color.setHSL((hue + .5) % 1, 1, .7);
+    mingGroup.position.x += (3.2 - mingGroup.position.x) * d * 3; mingGroup.position.y = Math.abs(Math.sin(t * 7)) * .35;
+    mingGroup.rotation.y = Math.sin(t * 3.5) * .7; mingArms.forEach((a, i) => a.rotation.z = (i ? 1 : -1) * (2 + Math.sin(t * 7) * .8));
+    disco.rotation.y += d * 1.5;
+    tongGroup.rotation.set(-Math.PI / 2, 0, 0); tongGroup.position.set(tongHome.x, .35, tongHome.z);
+    toyzGroup.position.x = toyzHome.x + Math.sin(t * 45) * .05; shinoGroup.rotation.z = chaoGroup.rotation.z = Math.sin(t * 40) * .04;
+  } else shinoGroup.rotation.z = chaoGroup.rotation.z = 0;
+
+  const pose = domTurns > 0 || handTurns > 0 || !!emote;
+  if (pose) {
+    posed = true;
+    tongGroup.position.set(tongHome.x, 0, tongHome.z);
+    if (domTurns > 0 || handTurns > 0) {
+      tongGroup.rotation.y += d * 12;
+    } else {
+      emote.t += d;
+      if (emote.split) {
+        tongGroup.rotation.y += d * 12;
+      } else {
+        tongGroup.position.y = Math.abs(Math.sin(ms / 110)) * .5;
+        tongGroup.rotation.y += Math.sin(ms / 160);
+      }
+    }
+  }
+  tongGroup.children.forEach(o => { if (o.isMesh && o.position.y < .7) o.rotation.z = 0; });
+  if (emote && emote.t > 2.2) emote = null;
+  if (!pose && posed) { posed = false; tongBack(); }
+  if (gazeTurns > 0) { guanGroup.visible = true; guanGroup.position.set(1.7, 0, -2.7); toyzGroup.position.x = toyzHome.x + Math.sin(ms / 22) * .09; }
+  else if (!warOn) guanGroup.visible = false;
+  stars.visible = domTurns > 0;
+  if (gazeTurns > 0 && !chaoAnim && !warOn) for (const g of [chaoGroup, guanGroup]) g.rotation.set(0, view.a, 0);
+  fxs = fxs.filter(f => { f.t += d; const k = f.t / f.life; if (k >= 1) { arena.remove(f.o); return false; } f.update(k); return true; });
+  acts = acts.filter(a => { a.t += d; a.update(a.t, d); if (a.t < a.dur) return true; if (a.end) a.end(); return false; });
+  const space = domTurns > 0 && fearTurns <= 0 && !trip;
+  if (space) { onFire = true; stars.visible = true; scene.background.set('#05021a'); scene.fog.color.set('#05021a'); stars.rotation.y += d * .15; }
+  const burning = (gazeTurns > 0 || warOn) && !space && fearTurns <= 0 && mode === 'play' && !trip;
+  fire.visible = burning;
+  if (burning) {
+    onFire = true; scene.background.setRGB(.42 + R() * .05, .09, .01); scene.fog.color.copy(scene.background);
+    fire.children.forEach((f, i) => f.scale.y = 1 + Math.sin(ms / 90 + i * 1.7) * .4);
+  } else if (onFire && !space) { onFire = false; if (fearTurns <= 0 && !trip && mode === 'play') { if (stormy) { stormy = false; triggerStorm(); } else clearStorm(); } }
+
+  if (endAnim) {
+    endAnim.t += d;
+    if (endAnim.won) { tongGroup.position.z = tongHome.z - endAnim.t * 3; toyzGroup.position.z = -2.8 - endAnim.t * 3; }
+    else if (trip) { endAnim.st = (endAnim.st || 0) + d; tripStep(endAnim.st); }
+  }
+
+  parts = parts.filter(p => { p.t += d; p.v.y -= 9.5 * d; p.o.position.addScaledVector(p.v, d); if (p.t < p.life) return true; arena.remove(p.o); return false; });
+  faceCamera(); gl.render(scene, cam); drawBubbles();
+}
+
+window.onload = () => { resetGame(); requestAnimationFrame(loop); };
+</script>
+</body>
+</html>
